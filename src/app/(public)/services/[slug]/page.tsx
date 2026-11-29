@@ -1,3 +1,4 @@
+import { publicMetadata } from "@/lib/api/public";
 import { notFound, redirect } from "next/navigation";
 import { getService, serviceCategories, serviceDetails } from "@/lib/services";
 import { ServiceDetailPage } from "@/components/services/service-detail";
@@ -30,10 +31,13 @@ export async function generateMetadata({ params }: Props) {
   }
   const service = getService(slug);
   if (!service) notFound();
-  return serviceMetadata(
-    service.title,
-    service.summary,
-    `/services/${service.slug}`,
+  return publicMetadata(
+    `service-${slug}`,
+    serviceMetadata(
+      service.title,
+      service.summary,
+      `/services/${service.slug}`,
+    ),
   );
 }
 export default async function ServicePage({ params }: Props) {

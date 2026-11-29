@@ -1,5 +1,6 @@
 "use client";
 
+import { useWebsite } from "@/contexts/website-context";
 import { useRef } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -43,6 +44,21 @@ const socialMediaLinks = [
 ];
 
 export function Footer() {
+  const settings = useWebsite();
+  const phone = settings?.contact_phone ?? "+977 9869793130";
+  const links = socialMediaLinks
+    .map((item) => ({
+      ...item,
+      href: settings
+        ? ({
+            Instagram: settings.instagram_url,
+            Facebook: settings.facebook_url,
+            LinkedIn: settings.linkedin_url,
+            GitHub: settings.github_url,
+          }[item.label] ?? "")
+        : item.href,
+    }))
+    .filter((item) => item.href);
   const currentYear = new Date().getFullYear();
 
   return (
@@ -57,24 +73,27 @@ export function Footer() {
           >
             <span className="footer-brand-logo">
               <Image
-                src="/images/brand/logo-transparent.png"
+                src={settings?.logo_url ?? "/images/brand/logo-transparent.png"}
+                unoptimized={Boolean(settings)}
                 alt="Grosbyte Technology"
                 width={32}
                 height={32}
               />
             </span>
-            <span className="footer-brand-name">Grosbyte Technology</span>
+            <span className="footer-brand-name">
+              {settings?.company_name ?? "Grosbyte Technology"}
+            </span>
           </Link>
 
           <div className="footer-top-contact">
             <span>Get in touch</span>
             <a
-              href="tel:+9779869793130"
+              href={`tel:${phone.replace(/\s/g, "")}`}
               className="footer-phone-link"
-              aria-label="Phone: +977 9869793130"
+              aria-label={`Phone: ${phone}`}
             >
               <Phone className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>+977 9869793130</span>
+              <span>{phone}</span>
             </a>
             <span className="footer-hours-label">
               Mon-Fri during business hours
@@ -150,7 +169,7 @@ export function Footer() {
             <div className="footer-section-group">
               <h3 className="footer-heading">Connect with Us</h3>
               <ul className="footer-link-list">
-                {socialMediaLinks.map((item) => {
+                {links.map((item) => {
                   const Icon = item.icon;
                   return (
                     <li key={item.label}>
@@ -237,8 +256,12 @@ export function FooterWordmark() {
       onPointerLeave={release}
       className="footer-wordmark relative w-full max-w-full text-center leading-none font-black tracking-[-0.05em] select-none overflow-hidden"
     >
-      <span className="block text-white/[0.06] max-w-full truncate">Grosbyte</span>
-      <span className="footer-wordmark-lit absolute inset-0 max-w-full truncate">Grosbyte</span>
+      <span className="block text-white/[0.06] max-w-full truncate">
+        Grosbyte
+      </span>
+      <span className="footer-wordmark-lit absolute inset-0 max-w-full truncate">
+        Grosbyte
+      </span>
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { publicMetadata } from "@/lib/api/public";
 import { notFound } from "next/navigation";
 import { getService } from "@/lib/services";
 import { serviceMetadata } from "@/components/services/service-ui";
@@ -12,10 +13,13 @@ export async function generateMetadata() {
   const service = getService("web-mobile-applications");
   if (!service) notFound();
 
-  return serviceMetadata(
-    "Web & Mobile Application Development",
-    "From idea to launch, we build fast, reliable and user-friendly apps for web and mobile.",
-    "/web-mobile-applications",
+  return publicMetadata(
+    "service-web-mobile-applications",
+    serviceMetadata(
+      "Web & Mobile Application Development",
+      "From idea to launch, we build fast, reliable and user-friendly apps for web and mobile.",
+      "/web-mobile-applications",
+    ),
   );
 }
 

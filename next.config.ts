@@ -17,22 +17,22 @@ const nextConfig: NextConfig = {
       {
         source: "/services",
         destination: "/custom-software-development",
-        permanent: true,
+        statusCode: 301,
       },
       {
         source: "/services/custom-software-development",
         destination: "/custom-software-development",
-        permanent: true,
+        statusCode: 301,
       },
       {
         source: "/services/web-mobile-applications",
         destination: "/web-mobile-applications",
-        permanent: true,
+        statusCode: 301,
       },
       {
         source: "/services/digital-marketing",
         destination: "/digital-marketing",
-        permanent: true,
+        statusCode: 301,
       },
     ];
   },

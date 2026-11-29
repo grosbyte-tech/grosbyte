@@ -1,3 +1,4 @@
+import { publicMetadata } from "@/lib/api/public";
 import { notFound } from "next/navigation";
 import { getService } from "@/lib/services";
 import { serviceMetadata } from "@/components/services/service-ui";
@@ -12,10 +13,13 @@ export async function generateMetadata() {
   const service = getService("custom-software-development");
   if (!service) notFound();
 
-  return serviceMetadata(
-    "Custom Software Development",
-    "Turn your ideas into powerful software. We build fast, scalable, and user-friendly applications that help you grow, automate, and stand out.",
-    "/custom-software-development",
+  return publicMetadata(
+    "service-custom-software-development",
+    serviceMetadata(
+      "Custom Software Development",
+      "Turn your ideas into powerful software. We build fast, scalable, and user-friendly applications that help you grow, automate, and stand out.",
+      "/custom-software-development",
+    ),
   );
 }
 

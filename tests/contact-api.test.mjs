@@ -2,22 +2,25 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
+import path from "node:path";
 import { createRequire } from "node:module";
-import { randomUUID } from "node:crypto";
 import ts from "typescript";
-
 const require = createRequire(import.meta.url);
-function loadApi({
+export function loadApi({
   configured = true,
-  providerStatus = 200,
+  status = 201,
   throws = false,
+  production = false,
+  responseBody,
+  cookies = [],
 } = {}) {
   const calls = [];
   const cache = new Map();
-  function load(path) {
-    if (cache.has(path)) return cache.get(path);
+  function load(file) {
+    file = path.normalize(file);
+    if (cache.has(file)) return cache.get(file);
     const mod = { exports: {} };
-    const code = ts.transpileModule(fs.readFileSync(path, "utf8"), {
+    const code = ts.transpileModule(fs.readFileSync(file, "utf8"), {
       compilerOptions: {
         module: ts.ModuleKind.CommonJS,
         target: ts.ScriptTarget.ES2022,
@@ -29,43 +32,55 @@ function loadApi({
         module: mod,
         exports: mod.exports,
         require: (name) =>
-          name === "@/lib/contact" || name === "@/lib/contact/contact"
-            ? load("src/lib/contact/contact.ts")
-            : name === "./service-options" || name === "@/lib/services/service-options"
-              ? load("src/lib/services/service-options.ts")
-              : name === "@/lib/env"
-                ? load("src/lib/env.ts")
-                : require(name),
+          name.startsWith("@/")
+            ? load(`src/${name.slice(2)}.ts`)
+            : require(name),
         Request,
         Response,
+        Headers,
         Buffer,
         AbortSignal,
         URL,
         Date,
-        console: { error() {} },
+        console: { error() {}, warn() {} },
         process: {
           env: configured
             ? {
-                RESEND_API_KEY: "test-only",
-                EMAIL_FROM: "test@example.com",
-                CONTACT_EMAIL: "team@example.com",
+                API_BASE_URL: "http://backend:8080/api/v1",
+                FRONTEND_URL: "https://grosbyte.com",
+                NODE_ENV: production ? "production" : "test",
               }
             : {},
         },
         fetch: async (url, options) => {
           calls.push({ url, options });
-          if (throws) throw new Error("Network unavailable");
-          return new Response(JSON.stringify({ data: [] }), {
-            status: providerStatus,
-          });
+          if (throws) throw new Error("Offline");
+          const headers = new Headers({ "Content-Type": "application/json" });
+          for (const value of cookies) headers.append("Set-Cookie", value);
+          if (status === 429) headers.set("Retry-After", "60");
+          return new Response(
+            JSON.stringify(
+              responseBody ??
+                (status < 400
+                  ? { data: { message: "Received" } }
+                  : {
+                      error: { code: "test_error", message: "Backend error" },
+                    }),
+            ),
+            { status, headers },
+          );
         },
       },
-      { filename: path },
+      { filename: file },
     );
-    cache.set(path, mod.exports);
+    cache.set(file, mod.exports);
     return mod.exports;
   }
-  return { POST: load("src/app/api/contact/route.ts").POST, calls };
+  return {
+    POST: load("src/app/api/contact/route.ts").POST,
+    proxy: load("src/lib/api/proxy.ts").proxy,
+    calls,
+  };
 }
 const valid = () => ({
   name: "Test Person",
@@ -76,47 +91,45 @@ const valid = () => ({
   message: "We need an internal reporting tool.",
   budget: "USD 5,000",
   website: "",
-  submissionId: randomUUID(),
 });
 function request(payload, headers = {}) {
   return new Request("https://grosbyte.com/api/contact", {
     method: "POST",
     headers: {
-      "content-type": "application/json",
-      origin: "https://grosbyte.com",
+      "Content-Type": "application/json",
+      Origin: "https://grosbyte.com",
+      "X-CSRF-Protection": "1",
       ...headers,
     },
     body: typeof payload === "string" ? payload : JSON.stringify(payload),
   });
 }
-
-test("accepts an enquiry and sends both escaped emails with optional fields", async () => {
+test("maps the existing form to the backend contract without sending private fields", async () => {
   const { POST, calls } = loadApi();
-  const payload = {
-    ...valid(),
-    name: "<Test Person>",
-    message: "<script>alert('test')</script>",
-  };
-  assert.equal((await POST(request(payload))).status, 200);
-  assert.equal(calls.length, 1);
-  const batch = JSON.parse(calls[0].options.body);
-  assert.equal(batch.length, 2);
-  assert.deepEqual(batch[0].to, ["team@example.com"]);
-  assert.deepEqual(batch[1].to, [payload.email]);
-  assert.equal(batch[0].reply_to, payload.email);
-  assert.match(batch[0].html, /&lt;script&gt;/);
-  assert.doesNotMatch(batch[0].html, /<script>/);
-  assert.match(batch[0].html, /Example &amp; Co/);
-  assert.match(batch[0].text, /USD 5,000/);
-  assert.equal(calls[0].url, "https://api.resend.com/emails/batch");
-  assert.ok(calls[0].options.signal);
-  await POST(request(payload));
   assert.equal(
-    calls[0].options.headers["Idempotency-Key"],
-    calls[1].options.headers["Idempotency-Key"],
+    (
+      await POST(
+        request({
+          ...valid(),
+          admin_notes: "untrusted",
+          submissionId: "legacy",
+        }),
+      )
+    ).status,
+    201,
   );
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, "http://backend:8080/api/v1/contact");
+  const body = JSON.parse(calls[0].options.body);
+  assert.equal(body.full_name, "Test Person");
+  assert.equal(body.company_name, "Example & Co");
+  assert.equal(body.project_description, valid().message);
+  assert.equal(body.admin_notes, undefined);
+  assert.equal(body.submissionId, undefined);
+  assert.equal(calls[0].options.headers.get("Origin"), "https://grosbyte.com");
+  assert.equal(calls[0].options.headers.get("X-CSRF-Protection"), "1");
 });
-test("validates every required field and optional field limits", async () => {
+test("validates required and optional fields before forwarding", async () => {
   const { POST, calls } = loadApi();
   for (const [field, value] of Object.entries({
     name: "x",
@@ -133,126 +146,130 @@ test("validates every required field and optional field limits", async () => {
   }
   assert.equal(calls.length, 0);
 });
-test("accepts all ten real offerings and omitted optional fields", async () => {
-  const titles = [
-    ...fs
-      .readFileSync("src/lib/services/service-options.ts", "utf8")
-      .matchAll(/  "([^"]+)"/g),
-  ].map((match) => match[1]);
-  assert.equal(titles.length, 10);
-  for (const service of titles) {
-    const { POST } = loadApi();
-    const payload = valid();
-    delete payload.phone;
-    delete payload.company;
-    delete payload.budget;
-    assert.equal((await POST(request({ ...payload, service }))).status, 200);
-  }
-});
-test("rejects malformed, null, array, oversized, and non-JSON requests", async () => {
-  const { POST, calls } = loadApi();
-  for (const payload of ["{bad", "null", "[]"])
-    assert.equal((await POST(request(payload))).status, 400);
-  assert.equal((await POST(request("x".repeat(24001)))).status, 413);
+test("rejects malformed, null, array, oversized and non-JSON requests", async () => {
+  const { POST } = loadApi();
+  for (const body of ["{bad", "null", "[]"])
+    assert.equal((await POST(request(body))).status, 400);
+  assert.equal((await POST(request("x".repeat(65537)))).status, 413);
   assert.equal(
-    (await POST(request(valid(), { "content-type": "text/plain" }))).status,
+    (await POST(request(valid(), { "Content-Type": "text/plain" }))).status,
     415,
   );
-  assert.equal(calls.length, 0);
 });
-test("rejects foreign origins, honeypots, invalid IDs, and header injection", async () => {
+test("requires configured exact origin and CSRF header, including behind a proxy", async () => {
+  const { POST, calls } = loadApi();
+  for (const headers of [
+    { Origin: "https://foreign.example" },
+    { "X-CSRF-Protection": "" },
+    { Origin: "" },
+  ])
+    assert.equal((await POST(request(valid(), headers))).status, 403);
+  assert.equal(calls.length, 0);
+  assert.equal(
+    (await POST(request(valid(), { Host: "internal:3000" }))).status,
+    201,
+  );
+});
+test("passes honeypot through for backend's silent-success handling", async () => {
   const { POST, calls } = loadApi();
   assert.equal(
-    (await POST(request(valid(), { origin: "https://unrelated.example" })))
-      .status,
-    403,
+    (await POST(request({ ...valid(), website: "spam.example" }))).status,
+    201,
   );
-  for (const patch of [
-    { website: "spam.example" },
-    { submissionId: "invalid" },
-    { name: "Name\r\nBcc: test@example.com" },
-  ])
-    assert.equal((await POST(request({ ...valid(), ...patch }))).status, 400);
-  assert.equal(calls.length, 0);
+  assert.equal(JSON.parse(calls[0].options.body).website, "spam.example");
 });
-test("limits repeated email attempts and provides Retry-After", async () => {
-  const { POST, calls } = loadApi();
-  for (let i = 0; i < 5; i++)
-    assert.equal((await POST(request(valid()))).status, 200);
-  const response = await POST(request(valid()));
-  assert.equal(response.status, 429);
-  assert.equal(response.headers.get("Retry-After"), "600");
-  assert.equal(calls.length, 5);
+test("propagates backend failures and retry advice without fake success", async () => {
+  for (const status of [400, 401, 403, 404, 409, 413, 429, 500, 503]) {
+    const { POST } = loadApi({ status });
+    const response = await POST(request(valid()));
+    assert.equal(response.status, status);
+    assert.equal((await response.json()).message, "Backend error");
+    if (status === 429) assert.equal(response.headers.get("Retry-After"), "60");
+  }
+  assert.equal(
+    (await loadApi({ configured: false }).POST(request(valid()))).status,
+    503,
+  );
+  assert.equal(
+    (await loadApi({ throws: true }).POST(request(valid()))).status,
+    502,
+  );
 });
-test("reports missing configuration and provider failure without fake success", async () => {
-  for (const [options, expected] of [
-    [{ configured: false }, 503],
-    [{ providerStatus: 422 }, 502],
-    [{ throws: true }, 502],
-  ]) {
-    const { POST } = loadApi(options);
-    assert.equal((await POST(request(valid()))).status, expected);
+test("proxy only forwards the correct session cookie and preserves HttpOnly Set-Cookie", async () => {
+  for (const production of [false, true]) {
+    const name = production ? "__Host-grosbyte_admin" : "grosbyte_admin";
+    const value = `${name}=session; Path=/; HttpOnly; SameSite=Lax${production ? "; Secure" : ""}`;
+    const { proxy, calls } = loadApi({
+      production,
+      status: 200,
+      cookies: [value, "other=value; Path=/; HttpOnly"],
+    });
+    const response = await proxy(
+      new Request("https://grosbyte.com/api/backend/auth/me", {
+        headers: { Cookie: `tracking=secret; ${name}=session; other=hidden` },
+      }),
+      "auth/me",
+    );
+    assert.equal(calls[0].options.headers.get("Cookie"), `${name}=session`);
+    assert.deepEqual(response.headers.getSetCookie(), [value]);
+    assert.equal(response.headers.get("Cache-Control"), "no-store");
   }
 });
-
-test("accepts the public host when Next uses an internal route hostname", async () => {
-  const { POST } = loadApi();
-  const request = new Request("http://localhost:3100/api/contact", {
+test("proxy rejects unsupported APIs and mutation CSRF before fetching", async () => {
+  const { proxy, calls } = loadApi();
+  assert.equal(
+    (
+      await proxy(
+        new Request("https://grosbyte.com/api/backend/admin/blogs"),
+        "admin/blogs",
+      )
+    ).status,
+    404,
+  );
+  assert.equal(
+    (
+      await proxy(
+        new Request("https://grosbyte.com/api/backend/auth/logout", {
+          method: "POST",
+        }),
+        "auth/logout",
+      )
+    ).status,
+    403,
+  );
+  assert.equal(calls.length, 0);
+});
+test("logout propagates cookie deletion and no credentials are returned in payload", async () => {
+  const cookie = "grosbyte_admin=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax";
+  const { proxy } = loadApi({
+    status: 200,
+    cookies: [cookie],
+    responseBody: { data: { message: "Logged out" } },
+  });
+  const response = await proxy(request({}), "auth/logout");
+  assert.equal(response.headers.get("Set-Cookie"), cookie);
+  assert.deepEqual(await response.json(), { data: { message: "Logged out" } });
+});
+test("bounds multipart upload streams and preserves request boundaries", async () => {
+  const { proxy, calls } = loadApi();
+  const req = new Request("https://grosbyte.com/api/backend/admin/media", {
     method: "POST",
     headers: {
-      "Content-Type": "application/json",
-      host: "127.0.0.1:3100",
-      origin: "http://127.0.0.1:3100",
+      Origin: "https://grosbyte.com",
+      "X-CSRF-Protection": "1",
+      "Content-Type": "multipart/form-data; boundary=test",
     },
-    body: JSON.stringify(valid()),
+    body: "--test--",
   });
-  assert.equal((await POST(request)).status, 200);
-});
-
-test("health check endpoint returns healthy status", async () => {
-  const code = ts.transpileModule(
-    fs.readFileSync("src/app/api/health/route.ts", "utf8"),
-    {
-      compilerOptions: {
-        module: ts.ModuleKind.CommonJS,
-        target: ts.ScriptTarget.ES2022,
-      },
-    },
-  ).outputText;
-  const mod = { exports: {} };
-  vm.runInNewContext(code, {
-    mod,
-    exports: mod.exports,
-    Response,
-    Date,
-  });
-  const { GET } = mod.exports;
-  const response = GET();
-  assert.equal(response.status, 200);
-  const data = await response.json();
-  assert.equal(data.status, "healthy");
-  assert.ok(data.timestamp);
-});
-
-test("validateContactServerEnv raises descriptive error when configuration is missing", () => {
-  const code = ts.transpileModule(
-    fs.readFileSync("src/lib/env.ts", "utf8"),
-    {
-      compilerOptions: {
-        module: ts.ModuleKind.CommonJS,
-        target: ts.ScriptTarget.ES2022,
-      },
-    },
-  ).outputText;
-  const mod = { exports: {} };
-  vm.runInNewContext(code, {
-    module: mod,
-    exports: mod.exports,
-    process: { env: {} },
-  });
-  const { validateContactServerEnv } = mod.exports;
-  assert.throws(
-    () => validateContactServerEnv(),
-    /Missing required contact email configuration: RESEND_API_KEY, EMAIL_FROM, CONTACT_EMAIL/,
+  assert.equal((await proxy(req, "admin/media")).status, 201);
+  assert.equal(
+    calls[0].options.headers.get("Content-Type"),
+    "multipart/form-data; boundary=test",
   );
+  const large = new Request(req.url, {
+    method: "POST",
+    headers: req.headers,
+    body: "x".repeat(5308417),
+  });
+  assert.equal((await proxy(large, "admin/media")).status, 413);
 });

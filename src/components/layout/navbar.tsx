@@ -14,6 +14,7 @@ import {
   ChevronDown,
 } from "lucide-react";
 import { navigation, navKeys } from "@/config/site";
+import { useWebsite } from "@/contexts/website-context";
 import { useTranslation } from "@/contexts/language-context";
 import { Button } from "@/components/ui/button";
 import { ServicesMegaMenu } from "@/components/layout/mega-menu/services-mega-menu";
@@ -37,6 +38,7 @@ export function Navbar() {
   const [prevPathname, setPrevPathname] = useState(pathname);
   const closeTimerRef = useRef<NodeJS.Timeout | null>(null);
   const { t } = useTranslation();
+  const settings = useWebsite();
 
   // Reset mega menu state immediately during render if pathname changes
   if (pathname !== prevPathname) {
@@ -126,9 +128,7 @@ export function Navbar() {
 
   return (
     <>
-      <header
-        className={`site-header ${isScrolled ? "is-scrolled" : ""}`}
-      >
+      <header className={`site-header ${isScrolled ? "is-scrolled" : ""}`}>
         <nav className="nav-shell relative" aria-label="Main navigation">
           <Link
             className="brand"
@@ -137,7 +137,8 @@ export function Navbar() {
           >
             <span className="navbar-logo">
               <Image
-                src="/images/brand/logo.png"
+                src={settings?.logo_url ?? "/images/brand/logo.png"}
+                unoptimized={Boolean(settings)}
                 alt="Grosbyte Technologies Logo"
                 width={42}
                 height={42}

@@ -1,4 +1,25 @@
-export function getOrganizationSchema() {
+import type { PublicSettings } from "@/lib/api/types";
+export function getOrganizationSchema(settings?: PublicSettings | null) {
+  if (settings)
+    return {
+      "@context": "https://schema.org",
+      "@type": "Organization",
+      "@id": `${settings.canonical_site_url}/#organization`,
+      name: settings.company_name,
+      url: settings.canonical_site_url,
+      logo: settings.logo_url,
+      description: settings.site_description,
+      email: settings.contact_email,
+      telephone: settings.contact_phone,
+      address: settings.business_address,
+      sameAs: [
+        settings.facebook_url,
+        settings.instagram_url,
+        settings.linkedin_url,
+        settings.youtube_url,
+        settings.github_url,
+      ].filter(Boolean),
+    };
   return {
     "@context": "https://schema.org",
     "@type": "Organization",
@@ -19,7 +40,17 @@ export function getOrganizationSchema() {
   };
 }
 
-export function getWebSiteSchema() {
+export function getWebSiteSchema(settings?: PublicSettings | null) {
+  if (settings)
+    return {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      "@id": `${settings.canonical_site_url}/#website`,
+      name: settings.website_name,
+      url: settings.canonical_site_url,
+      publisher: { "@id": `${settings.canonical_site_url}/#organization` },
+      inLanguage: settings.default_locale.replace("_", "-"),
+    };
   return {
     "@context": "https://schema.org",
     "@type": "WebSite",
@@ -54,7 +85,8 @@ export function getBlogPostingSchema(post: {
     datePublished: `${post.publishedAt}T00:00:00Z`,
     dateModified: `${post.publishedAt}T00:00:00Z`,
     articleSection: post.category,
-    image: post.coverImage || "https://grosbyte.com/images/brand/og-default.png",
+    image:
+      post.coverImage || "https://grosbyte.com/images/brand/og-default.png",
     author: {
       "@type": "Organization",
       name: "Grosbyte Technologies",

@@ -1,3 +1,4 @@
+import { publicMetadata } from "@/lib/api/public";
 import type { Metadata } from "next";
 import {
   AboutSection,
@@ -9,13 +10,21 @@ import { HeroSection } from "@/components/home/hero-section";
 import { HowWeWork } from "@/components/home/how-we-work";
 import { listPosts } from "@/lib/blogs/repository";
 
-export const metadata: Metadata = { alternates: { canonical: "/" } };
+const fallbackMetadata: Metadata = { alternates: { canonical: "/" } };
+
+export function generateMetadata() {
+  return publicMetadata("home", fallbackMetadata);
+}
 
 export default async function Home() {
   const posts = (await listPosts()).slice(0, 3);
 
   return (
-    <main id="main-content" tabIndex={-1} className="w-full max-w-full overflow-x-clip">
+    <main
+      id="main-content"
+      tabIndex={-1}
+      className="w-full max-w-full overflow-x-clip"
+    >
       <HeroSection />
       <AboutSection />
       <ServicesSection />

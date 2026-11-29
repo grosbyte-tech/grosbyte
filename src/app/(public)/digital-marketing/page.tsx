@@ -1,3 +1,4 @@
+import { publicMetadata } from "@/lib/api/public";
 import { notFound } from "next/navigation";
 import { getService } from "@/lib/services";
 import { serviceMetadata } from "@/components/services/service-ui";
@@ -12,10 +13,13 @@ export async function generateMetadata() {
   const service = getService("digital-marketing");
   if (!service) notFound();
 
-  return serviceMetadata(
-    "Digital Marketing and Brand Growth",
-    "Grow your brand, reach the right audience, and turn clicks into loyal customers.",
-    "/digital-marketing",
+  return publicMetadata(
+    "service-digital-marketing",
+    serviceMetadata(
+      "Digital Marketing and Brand Growth",
+      "Grow your brand, reach the right audience, and turn clicks into loyal customers.",
+      "/digital-marketing",
+    ),
   );
 }
 
