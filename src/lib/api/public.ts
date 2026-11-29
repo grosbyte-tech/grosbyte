@@ -38,7 +38,7 @@ function https(value: string) {
     return false;
   }
 }
-function brandImage(
+export function brandImage(
   url: string,
   origin: string,
   kind: "logo" | "favicon" | "og",

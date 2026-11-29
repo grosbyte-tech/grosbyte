@@ -1,3 +1,4 @@
+import { Markdown } from "./markdown";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowLeft, ArrowUpRight } from "lucide-react";
@@ -75,11 +76,10 @@ export function RelatedArticlesSection({
 
 export function ArticleLayout({ post, related, service }: ArticleLayoutProps) {
   const siteUrl = clientEnv.NEXT_PUBLIC_SITE_URL;
-  const articleUrl = `${siteUrl}/blogs/${post.slug}`;
-  const tocItems = post.sections.map((section, i) => ({
-    id: `section-${i}`,
-    heading: section.heading,
-  }));
+  const articleUrl = post.seo?.canonical_url || `${siteUrl}/blogs/${post.slug}`;
+  const tocItems = Array.from(
+    (post.content || "").matchAll(/^#{1,6} (.+)$/gm),
+  ).map((match, i) => ({ id: `section-${i}`, heading: match[1] }));
 
   return (
     <div className="container editorial-container">
@@ -101,6 +101,7 @@ export function ArticleLayout({ post, related, service }: ArticleLayoutProps) {
               <div className="article-cover-wrap">
                 <div className="article-cover-frame">
                   <Image
+                    unoptimized
                     src={post.coverImage}
                     alt={post.coverImageAlt || post.title}
                     fill
@@ -118,19 +119,7 @@ export function ArticleLayout({ post, related, service }: ArticleLayoutProps) {
             )}
 
             {/* Article Body Content */}
-            {post.sections.map((section, i) => (
-              <section
-                key={section.heading}
-                id={`section-${i}`}
-                aria-labelledby={`section-heading-${i}`}
-                className="article-section"
-              >
-                <h2 id={`section-heading-${i}`}>{section.heading}</h2>
-                {section.paragraphs.map((paragraph, pIdx) => (
-                  <p key={pIdx}>{paragraph}</p>
-                ))}
-              </section>
-            ))}
+            <Markdown content={post.content || ""} />
 
             {/* Share Article Section */}
             <ShareArticle title={post.title} url={articleUrl} />

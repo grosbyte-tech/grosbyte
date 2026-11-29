@@ -25,6 +25,20 @@ export function allowedEndpoint(path: string, method: string) {
     return ["GET", "PATCH", "DELETE"].includes(method);
   if (new RegExp(`^admin/media/${uuid}$`).test(path))
     return ["PATCH", "DELETE"].includes(method);
+  if (path === "admin/blog/categories") return ["GET", "POST"].includes(method);
+  if (new RegExp(`^admin/blog/categories/${uuid}$`).test(path))
+    return ["PATCH", "DELETE"].includes(method);
+  if (path === "admin/blogs") return ["GET", "POST"].includes(method);
+  if (new RegExp(`^admin/blogs/${uuid}$`).test(path))
+    return ["GET", "PATCH", "DELETE"].includes(method);
+  if (new RegExp(`^admin/blogs/${uuid}/(publish|unpublish)$`).test(path))
+    return method === "POST";
+  if (
+    /^(blogs(\/[a-z0-9-]+(\/related)?)?|blog\/categories(\/[a-z0-9-]+)?)$/.test(
+      path,
+    )
+  )
+    return method === "GET";
   return false;
 }
 export function apiFailure(status: number, message: string) {

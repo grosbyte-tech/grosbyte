@@ -49,6 +49,7 @@ function modules({ status = 200, data = {}, server = false } = {}) {
         Request,
         URL,
         URLSearchParams,
+        TextEncoder,
         AbortSignal,
         console: { warn() {} },
         process: {
@@ -221,7 +222,86 @@ test("public SEO failure retains existing metadata instead of inventing live con
 });
 
 test("backend legacy image defaults resolve to existing branded assets", async () => {
-  const { load } = modules({ server: true, data: { title: "Grosbyte", canonical_url: "https://grosbyte.com/about", og_image_url: "https://grosbyte.com/icons/logo-removebg.png" } });
-  const metadata = await load("src/lib/api/public.ts").publicMetadata("about", {});
-  assert.equal(metadata.openGraph.images[0], "https://grosbyte.com/images/brand/og-default.png");
+  const { load } = modules({
+    server: true,
+    data: {
+      title: "Grosbyte",
+      canonical_url: "https://grosbyte.com/about",
+      og_image_url: "https://grosbyte.com/icons/logo-removebg.png",
+    },
+  });
+  const metadata = await load("src/lib/api/public.ts").publicMetadata(
+    "about",
+    {},
+  );
+  assert.equal(
+    metadata.openGraph.images[0],
+    "https://grosbyte.com/images/brand/og-default.png",
+  );
+});
+
+test("Blog API uses category slugs, exact write fields, and bodyless lifecycle actions", async () => {
+  const { load, calls } = modules();
+  const { blogs, categories } = load("src/lib/api/blogs.ts");
+  await blogs.list({
+    page: 2,
+    category: "web-development",
+    status: "draft",
+    search: "hello world",
+  });
+  assert.match(calls[0].url, /category=web-development/);
+  assert.match(calls[0].url, /status=draft/);
+  await blogs.status("11111111-1111-4111-8111-111111111111", true);
+  assert.match(calls[1].url, /\/publish$/);
+  assert.equal(calls[1].options.body, undefined);
+  assert.equal(calls[1].options.headers.get("X-CSRF-Protection"), "1");
+  await categories.remove("11111111-1111-4111-8111-111111111111");
+  assert.match(calls[2].url, /\/admin\/blog\/categories\//);
+});
+test("Blog proxy accepts only documented methods and routes", () => {
+  const { load } = modules();
+  const { allowedEndpoint } = load("src/lib/api/proxy.ts");
+  const id = "11111111-1111-4111-8111-111111111111";
+  for (const [route, method] of [
+    ["admin/blogs", "POST"],
+    [`admin/blogs/${id}`, "PATCH"],
+    [`admin/blogs/${id}/unpublish`, "POST"],
+    ["admin/blog/categories", "GET"],
+    [`admin/blog/categories/${id}`, "DELETE"],
+    ["blogs/test/related", "GET"],
+  ])
+    assert.equal(allowedEndpoint(route, method), true);
+  assert.equal(allowedEndpoint(`admin/blog/categories/${id}`, "GET"), false);
+  assert.equal(allowedEndpoint("blogs/test", "PATCH"), false);
+  assert.equal(allowedEndpoint(`admin/blogs/${id}/publish`, "GET"), false);
+});
+
+test("Blog validation enforces reserved slugs, required drafts and UTF-8 body limits", () => {
+  const { load } = modules();
+  const { validateBlog, emptyBlog, blogInput } = load("src/lib/api/blogs.ts");
+  const input = {
+    ...emptyBlog,
+    title: "Title",
+    slug: "title",
+    excerpt: "Excerpt",
+    content: "Content",
+    category_id: "22222222-2222-4222-8222-222222222222",
+  };
+  assert.doesNotThrow(() => validateBlog(input));
+  assert.throws(() => validateBlog({ ...input, slug: "featured" }), /reserved/);
+  assert.throws(() => validateBlog({ ...input, content: "  " }), /required/);
+  assert.throws(
+    () => validateBlog({ ...input, content: "漢".repeat(25000) }),
+    /64 KiB/,
+  );
+  const payload = blogInput({
+    ...input,
+    status: "published",
+    id: "server-controlled",
+    category_name: "Joined field",
+  });
+  assert.equal(payload.status, undefined);
+  assert.equal(payload.id, undefined);
+  assert.equal(payload.category_name, undefined);
+  assert.equal(payload.cover_image_id, null);
 });

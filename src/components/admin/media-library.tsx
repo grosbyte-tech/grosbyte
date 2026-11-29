@@ -88,7 +88,13 @@ function MediaCard({
     </figure>
   );
 }
-export function MediaLibrary({ select }: { select?: (item: Media) => void }) {
+export function MediaLibrary({
+  select,
+  allowUpload = !select,
+}: {
+  select?: (item: Media) => void;
+  allowUpload?: boolean;
+}) {
   const [page, setPage] = useState(1);
   const load = useCallback(() => media.list(page), [page]);
   const { data, error, loading, reload } = useResource(load);
@@ -124,7 +130,7 @@ export function MediaLibrary({ select }: { select?: (item: Media) => void }) {
           Retry
         </button>
       )}
-      {!select && (
+      {allowUpload && (
         <form className="admin-card" onSubmit={handleUpload}>
           <h2>Upload an image</h2>
           <p>
@@ -180,7 +186,9 @@ export function MediaPicker({
   label,
   value,
   onChange,
+  allowUpload = false,
 }: {
+  allowUpload?: boolean;
   label: string;
   value: string | null;
   onChange: (id: string | null) => void;
@@ -215,6 +223,7 @@ export function MediaPicker({
       </div>
       {open && (
         <MediaLibrary
+          allowUpload={allowUpload}
           select={(item) => {
             onChange(item.id);
             setSelected(item);

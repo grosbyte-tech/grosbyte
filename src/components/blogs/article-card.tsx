@@ -14,10 +14,7 @@ const dateLocales: Record<string, string> = {
 
 export function ArticleMeta({ post }: { post: BlogSummary }) {
   const { language, t } = useTranslation();
-  const localizedCategory =
-    t<string>(`blogsPage.posts.${post.slug}.category`) ||
-    t<string>(`blogsPage.categories.${post.category}`) ||
-    post.category;
+  const localizedCategory = post.category;
   const minReadText = t<string>("blogsPage.minRead") || "min read";
   const dateLocale = dateLocales[language] || "en-GB";
 
@@ -26,17 +23,14 @@ export function ArticleMeta({ post }: { post: BlogSummary }) {
       <span className="text-[#0966fa] font-semibold">{localizedCategory}</span>
       <span>
         <time dateTime={post.publishedAt}>
-          {new Date(`${post.publishedAt}T00:00:00Z`).toLocaleDateString(
-            dateLocale,
-            {
-              day: "numeric",
-              month: "short",
-              year: "numeric",
-              timeZone: "UTC",
-            },
-          )}
+          {new Date(post.publishedAt).toLocaleDateString(dateLocale, {
+            day: "numeric",
+            month: "short",
+            year: "numeric",
+            timeZone: "UTC",
+          })}
         </time>{" "}
-        · {post.readingMinutes} {minReadText}
+        {post.readingMinutes ? `· ${post.readingMinutes} ${minReadText}` : ""}
       </span>
     </p>
   );
@@ -44,10 +38,8 @@ export function ArticleMeta({ post }: { post: BlogSummary }) {
 
 export function ArticleCard({ post }: { post: BlogSummary }) {
   const { t } = useTranslation();
-  const localizedTitle =
-    t<string>(`blogsPage.posts.${post.slug}.title`) || post.title;
-  const localizedExcerpt =
-    t<string>(`blogsPage.posts.${post.slug}.excerpt`) || post.excerpt;
+  const localizedTitle = post.title;
+  const localizedExcerpt = post.excerpt;
   const readArticleText = t<string>("blogsPage.readArticle") || "Read article";
 
   return (
@@ -61,6 +53,7 @@ export function ArticleCard({ post }: { post: BlogSummary }) {
         >
           <div className="article-card-image-wrap relative w-full aspect-[16/10] overflow-hidden rounded-[10px] bg-slate-100 border border-slate-200/80">
             <Image
+              unoptimized
               src={post.coverImage}
               alt={post.coverImageAlt || localizedTitle}
               fill

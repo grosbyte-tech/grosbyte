@@ -6,6 +6,10 @@ export function useResource<T>(loader: () => Promise<T>) {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [version, setVersion] = useState(0);
+  const [resolved, setResolved] = useState<{
+    loader: () => Promise<T>;
+    version: number;
+  }>();
   useEffect(() => {
     let active = true;
     loader()
@@ -19,7 +23,10 @@ export function useResource<T>(loader: () => Promise<T>) {
         if (active) setError(errorMessage(e));
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (active) {
+          setLoading(false);
+          setResolved({ loader, version });
+        }
       });
     return () => {
       active = false;
@@ -29,7 +36,13 @@ export function useResource<T>(loader: () => Promise<T>) {
     setLoading(true);
     setVersion((v) => v + 1);
   }, []);
-  return { data, error, loading, reload };
+  return {
+    data,
+    error,
+    loading:
+      loading || resolved?.loader !== loader || resolved?.version !== version,
+    reload,
+  };
 }
 export function Notice({
   error,
@@ -105,9 +118,23 @@ export function useUnsaved(dirty: boolean) {
         e.stopPropagation();
       }
     };
+    // Navigation API lets supported browsers cancel Back/Forward before React unmounts.
+    const navigation = (window as Window & { navigation?: EventTarget })
+      .navigation;
+    const traverse = (event: Event) => {
+      const nav = event as Event & { navigationType?: string };
+      if (
+        nav.navigationType === "traverse" &&
+        event.cancelable &&
+        !window.confirm("Discard your unsaved changes?")
+      )
+        event.preventDefault();
+    };
+    navigation?.addEventListener("navigate", traverse);
     window.addEventListener("beforeunload", unload);
     document.addEventListener("click", navigate, true);
     return () => {
+      navigation?.removeEventListener("navigate", traverse);
       window.removeEventListener("beforeunload", unload);
       document.removeEventListener("click", navigate, true);
     };

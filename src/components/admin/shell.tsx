@@ -44,7 +44,8 @@ export function AdminShell({
   const title =
     adminNavigation
       .flatMap((g) => g.items)
-      .find(([, href]) => href === path)?.[0] ?? "Enquiry details";
+      .find(([, href]) => href === path)?.[0] ??
+    (path.startsWith("/admin/blogs") ? "Blog editor" : "Enquiry details");
   return (
     <div
       className={`admin-shell ${open ? "nav-open" : ""} ${collapsed ? "nav-collapsed" : ""}`}
@@ -78,15 +79,6 @@ export function AdminShell({
               ))}
             </section>
           ))}
-          <section>
-            <h2>Content Management</h2>
-            <span aria-disabled="true">
-              Blogs <small>Coming soon</small>
-            </span>
-            <span aria-disabled="true">
-              Categories <small>Coming soon</small>
-            </span>
-          </section>
         </nav>
         <Link href="/" className="admin-public-link">
           View website

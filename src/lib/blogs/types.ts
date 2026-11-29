@@ -1,3 +1,4 @@
+import type { ResolvedSeo } from "@/lib/api/types";
 export const blogCategories = [
   "Web Development",
   "Software Development",
@@ -9,7 +10,11 @@ export type BlogCategory = (typeof blogCategories)[number];
 export type BlogPost = {
   slug: string;
   title: string;
-  category: BlogCategory;
+  category: string;
+  categorySlug?: string;
+  updatedAt?: string;
+  content?: string;
+  seo?: ResolvedSeo;
   excerpt: string;
   publishedAt: string;
   serviceSlug: string;
@@ -19,5 +24,5 @@ export type BlogPost = {
   sections: { heading: string; paragraphs: string[] }[];
 };
 export type BlogSummary = Omit<BlogPost, "sections"> & {
-  readingMinutes: number;
+  readingMinutes?: number;
 };

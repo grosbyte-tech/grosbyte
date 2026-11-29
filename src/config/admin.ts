@@ -2,6 +2,13 @@ export const adminNavigation: readonly {
   group: string;
   items: readonly (readonly [string, string])[];
 }[] = [
+  {
+    group: "Content Management",
+    items: [
+      ["Blogs", "/admin/blogs"],
+      ["Categories", "/admin/categories"],
+    ],
+  },
   { group: "Dashboard", items: [["Overview", "/admin"]] },
   {
     group: "Website Management",

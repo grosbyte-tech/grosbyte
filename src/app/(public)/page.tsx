@@ -8,7 +8,7 @@ import { ProjectsSection } from "@/components/home/projects-section";
 import { BlogSection } from "@/components/blogs/blog-section";
 import { HeroSection } from "@/components/home/hero-section";
 import { HowWeWork } from "@/components/home/how-we-work";
-import { listPosts } from "@/lib/blogs/repository";
+import { featuredPosts } from "@/lib/blogs/repository";
 
 const fallbackMetadata: Metadata = { alternates: { canonical: "/" } };
 
@@ -17,7 +17,7 @@ export function generateMetadata() {
 }
 
 export default async function Home() {
-  const posts = (await listPosts()).slice(0, 3);
+  const posts = await featuredPosts().catch(() => []);
 
   return (
     <main

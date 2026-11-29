@@ -220,8 +220,8 @@ test("proxy rejects unsupported APIs and mutation CSRF before fetching", async (
   assert.equal(
     (
       await proxy(
-        new Request("https://grosbyte.com/api/backend/admin/blogs"),
-        "admin/blogs",
+        new Request("https://grosbyte.com/api/backend/admin/users"),
+        "admin/users",
       )
     ).status,
     404,

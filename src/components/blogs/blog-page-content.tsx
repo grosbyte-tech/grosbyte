@@ -4,9 +4,9 @@ import Image from "next/image";
 import { Breadcrumbs, EditorialCTA } from "@/components/editorial/page-shell";
 import { BlogList } from "@/components/blogs/blog-list";
 import { useTranslation } from "@/contexts/language-context";
-import type { BlogSummary } from "@/lib/blogs/types";
+import type { BlogListProps } from "./blog-list";
 
-export function BlogPageContent({ posts }: { posts: BlogSummary[] }) {
+export function BlogPageContent(props: BlogListProps) {
   const { t } = useTranslation();
 
   return (
@@ -48,7 +48,7 @@ export function BlogPageContent({ posts }: { posts: BlogSummary[] }) {
         </div>
       </header>
 
-      <BlogList posts={posts} />
+      <BlogList {...props} />
 
       <EditorialCTA
         title={t("blogsPage.ctaTitle") || "Turn a question into a plan."}

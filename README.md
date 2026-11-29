@@ -9,7 +9,7 @@ Company website for [Grosbyte Technologies](https://grosbyte.com) — a Nepal-ba
 - **Styling:** Tailwind CSS v4
 - **UI:** Base UI, Radix UI
 - **Animation:** Framer Motion
-- **Email:** Resend API
+- **Email:** Go backend contact API → Resend
 
 ## Getting Started
 
@@ -19,7 +19,7 @@ npm install
 
 # Copy environment variables
 cp .env.example .env.local
-# Fill in RESEND_API_KEY, EMAIL_FROM, CONTACT_EMAIL
+# Fill in API_BASE_URL and FRONTEND_URL
 
 # Run development server
 npm run dev
@@ -69,9 +69,8 @@ src/
 ## Environment Variables
 
 See [.env.example](.env.example) for required configuration:
-- `RESEND_API_KEY`: API key for contact email delivery
-- `EMAIL_FROM`: Sender address
-- `CONTACT_EMAIL`: Recipient inbox
+- `API_BASE_URL`: Server-only Go API base URL, including `/api/v1`
+- `FRONTEND_URL`: Exact browser origin, matching the backend CORS configuration
 - `NEXT_PUBLIC_SITE_URL`: Canonical site origin (default: `https://grosbyte.com`)
 - `NEXT_PUBLIC_CDN_URL`: Optional asset CDN base URL
 
@@ -84,5 +83,7 @@ The project produces a standalone containerized artifact via `output: "standalon
 docker build -t grosbyte .
 
 # Run container
-docker run -p 3000:3000 -e RESEND_API_KEY=... -e EMAIL_FROM=... -e CONTACT_EMAIL=... grosbyte
+docker run -p 3000:3000 -e API_BASE_URL=http://backend:8080/api/v1 -e FRONTEND_URL=https://grosbyte.com grosbyte
 ```
+
+Contact submissions are forwarded once to `POST /api/v1/contact`. Only Go persists enquiries and sends notifications. Configure `RESEND_API_KEY`, `RESEND_FROM_EMAIL` and `ADMIN_NOTIFICATION_EMAIL` exclusively in the backend environment; remove legacy email credentials from frontend deployment settings. The frontend requires no email provider credentials. Notification failures still return a successful saved submission, so the frontend must not send a fallback email.

@@ -1,9 +1,9 @@
 import { getPublicSettings, getPageSeo, publishedPath } from "@/lib/api/public";
 import type { MetadataRoute } from "next";
 import { serviceDetails } from "@/lib/services";
-import { listPosts } from "@/lib/blogs/repository";
+import { allPublishedPosts, findPost } from "@/lib/blogs/repository";
 
-export const revalidate = 300;
+export const dynamic = "force-dynamic";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const settings = await getPublicSettings();
@@ -63,13 +63,28 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }));
 
   // 3. Dynamic Published Blog Post Routes
-  const posts = await listPosts();
-  const dynamicBlogs: MetadataRoute.Sitemap = posts.map((post) => ({
-    url: `${BASE_URL}/blogs/${post.slug}`,
-    lastModified: new Date(post.publishedAt),
-    changeFrequency: "monthly",
-    priority: 0.7,
-  }));
+  const posts = await allPublishedPosts();
+  const blogEntries = await Promise.all(
+    posts.map(async (summary) => {
+      const post = await findPost(summary.slug);
+      const url = `${BASE_URL}/blogs/${summary.slug}`;
+      if (
+        !post ||
+        post.seo?.robots_index === false ||
+        (post.seo?.canonical_url && post.seo.canonical_url !== url)
+      )
+        return null;
+      return {
+        url,
+        lastModified: new Date(post.updatedAt || post.publishedAt),
+        changeFrequency: "monthly" as const,
+        priority: 0.7,
+      };
+    }),
+  );
+  const dynamicBlogs: MetadataRoute.Sitemap = blogEntries.filter(
+    (entry): entry is NonNullable<typeof entry> => entry !== null,
+  );
 
   const routes = [...staticRoutes, ...dynamicServices, ...dynamicBlogs];
   const eligible = await Promise.all(
