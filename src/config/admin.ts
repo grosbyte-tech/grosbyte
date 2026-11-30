@@ -7,6 +7,7 @@ export const adminNavigation: readonly {
     items: [
       ["Blogs", "/admin/blogs"],
       ["Categories", "/admin/categories"],
+      ["Security", "/admin/security"],
     ],
   },
   { group: "Dashboard", items: [["Overview", "/admin"]] },

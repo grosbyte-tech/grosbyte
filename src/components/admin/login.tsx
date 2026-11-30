@@ -66,6 +66,7 @@ export function LoginForm({ expired = false }: { expired?: boolean }) {
           {busy ? "Signing in…" : "Sign in"}
         </button>
         <Link href="/">Back to website</Link>
+        <Link href="/admin/forgot-password">Forgot password?</Link>
       </form>
     </main>
   );

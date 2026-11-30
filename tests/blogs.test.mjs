@@ -471,3 +471,118 @@ test("Legacy Markdown edits stay Markdown; conversion requires preview and expli
     await server.close();
   }
 });
+
+test("Password recovery uses fixed-account request and validates passwords before completion", async () => {
+  const server = await blogServer();
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+    const page = await browser.newPage();
+    const calls = [];
+    await page.route(/^https?:\/\/(?!127\.0\.0\.1)/, (route) => route.abort());
+    await page.route("**/api/backend/auth/password/reset/**", async (route) => {
+      calls.push({
+        url: route.request().url(),
+        body: route.request().postDataJSON(),
+      });
+      await route.fulfill({
+        json: {
+          data: route.request().url().endsWith("request")
+            ? {
+                challenge_id: "11111111-1111-4111-8111-111111111111",
+                retry_after: 60,
+              }
+            : { message: "Password updated" },
+        },
+      });
+    });
+    await page.goto(server.origin + "/admin/forgot-password");
+    await page.getByRole("button", { name: "Send verification code" }).click();
+    await page.getByLabel("Verification code").fill("012345");
+    assert.deepEqual(calls[0].body, {});
+    await page
+      .getByLabel("New password", { exact: true })
+      .fill("a secure password");
+    await page
+      .getByLabel("Confirm password", { exact: true })
+      .fill("wrong password");
+    await page.getByRole("button", { name: "Update password" }).click();
+    await page
+      .getByText("Passwords must match and contain 12–72 UTF-8 bytes.")
+      .waitFor();
+    assert.equal(calls.length, 1);
+    await page
+      .getByRole("button", { name: "Show new password", exact: true })
+      .click();
+    assert.equal(
+      await page
+        .getByLabel("New password", { exact: true })
+        .getAttribute("type"),
+      "text",
+    );
+    await page
+      .getByLabel("Confirm password", { exact: true })
+      .fill("a secure password");
+    await page.getByRole("button", { name: "Update password" }).click();
+    await page.waitForURL("**/admin/login");
+    assert.deepEqual(calls[1].body, {
+      challenge_id: "11111111-1111-4111-8111-111111111111",
+      code: "012345",
+      new_password: "a secure password",
+      confirmation: "a secure password",
+    });
+  } finally {
+    await browser?.close();
+    await server.close();
+  }
+});
+
+test("Authenticated password change verifies current password and keeps the resend cooldown", async () => {
+  const server = await blogServer();
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+    const context = await browser.newContext({
+      extraHTTPHeaders: { Cookie: "__Host-grosbyte_admin=test-session" },
+    });
+    const page = await context.newPage();
+    let body;
+    await page.route(/^https?:\/\/(?!127\.0\.0\.1)/, (route) => route.abort());
+    await page.route(
+      "**/api/backend/admin/security/password/request",
+      async (route) => {
+        body = route.request().postDataJSON();
+        assert.equal(route.request().headers()["x-csrf-protection"], "1");
+        await route.fulfill({
+          json: {
+            data: {
+              challenge_id: "11111111-1111-4111-8111-111111111111",
+              retry_after: 60,
+            },
+          },
+        });
+      },
+    );
+    await page.goto(server.origin + "/admin/security");
+    await page
+      .getByLabel("Current password", { exact: true })
+      .fill("current secure password");
+    await page.getByRole("button", { name: "Send verification code" }).click();
+    await page.getByLabel("Verification code").waitFor();
+    assert.deepEqual(body, { current_password: "current secure password" });
+    assert.equal(
+      await page.getByLabel("Current password", { exact: true }).inputValue(),
+      "",
+    );
+    assert.equal(
+      await page
+        .getByRole("button", { name: /Resend available in/ })
+        .isDisabled(),
+      true,
+    );
+    assert.equal(await page.evaluate(() => localStorage.length), 0);
+  } finally {
+    await browser?.close();
+    await server.close();
+  }
+});

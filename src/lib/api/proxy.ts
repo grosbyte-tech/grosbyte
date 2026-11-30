@@ -9,6 +9,15 @@ export function sessionCookie(header: string | null, name: string) {
   );
 }
 export function allowedEndpoint(path: string, method: string) {
+  if (
+    [
+      "auth/password/reset/request",
+      "auth/password/reset/complete",
+      "admin/security/password/request",
+      "admin/security/password/complete",
+    ].includes(path)
+  )
+    return method === "POST";
   const uuid = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
   if (path === "auth/login" || path === "auth/logout" || path === "contact")
     return method === "POST";

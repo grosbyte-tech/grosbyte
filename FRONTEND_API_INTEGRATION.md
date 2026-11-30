@@ -1290,3 +1290,64 @@ The service validates and rate-limits public submissions, persists the enquiry, 
 Resend receives `Idempotency-Key: contact-enquiry/<persisted-enquiry-UUID>`. Repeated provider requests for the same enquiry and payload are deduplicated within [Resend's 24-hour window](https://resend.com/blog/engineering-idempotency-keys). This is not contact-request idempotency: separate successful POSTs create separate enquiries and keys, even with identical form contents. The frontend's submit lock prevents simultaneous clicks; its legacy `submissionId` is not part of the Go API contract. Do not automatically retry an ambiguous contact POST expecting deduplication.
 
 The HTTP request/response contract is unchanged. Behind the Next.js proxy, Go currently rate-limits the proxy's IP because forwarded IP headers are deliberately untrusted; visitors through one proxy share that limiter.
+
+## Admin security and branded email (migration 00007)
+
+Apply migrations 00001–00007 before starting this backend. Version 00007 adds
+admin_users.session_version and admin_security_challenges. Deploy frontend and
+backend together. Previously issued JWTs without a session version are rejected
+at rollout. Every production JWT verification checks the active account and
+current version; password updates increment it transactionally.
+
+Backend-only configuration: SECURITY_ADMIN_ID is the UUID of the one recovery
+administrator. SECURITY_TOKEN_KEY is an independent random secret of at least
+32 bytes (different from JWT_SECRET). Configure both plus RESEND_API_KEY,
+RESEND_FROM_EMAIL and ADMIN_NOTIFICATION_EMAIL to enable security endpoints.
+With both security variables absent these endpoints are disabled. Security emails
+always go to info@grosbyte.com, never to a caller-selected address. Secure this
+mailbox independently with MFA, restricted delegates, and an audited recovery
+process before enabling password recovery. No live delivery was performed by tests.
+
+All endpoints below are POST, relative to /api/v1, and require the existing exact
+Origin and X-CSRF-Protection: 1 headers. Responses retain the data/error envelope.
+
+| Endpoint | JSON input | Access |
+| --- | --- | --- |
+| /admin/security/password/request | {"current_password":"..."} | Active authenticated admin; verifies current password |
+| /admin/security/password/complete | {"challenge_id":"UUID","code":"012345","new_password":"...","confirmation":"..."} | Same authenticated admin |
+| /auth/password/reset/request | {} | Public; fixed configured account only |
+| /auth/password/reset/complete | Same completion fields | Public; fixed recovery account only |
+
+Successful request responses include challenge_id and retry_after:60. Reset
+requests use the same generic HTTP 200 response for missing/inactive accounts,
+account cooldowns and delivery failures; challenges returned in these cases may
+be deliberately unusable. Invalid completion returns a generic 400. Successful
+completion returns 200, clears the cookie, and requires sign-in again. Existing
+per-IP throttling also applies (429).
+
+Codes are cryptographically generated six-digit strings, HMAC-SHA256 protected
+at rest, expire after five minutes, allow five attempts, and are single-use.
+Account-row locks serialize issuance/completion. One challenge per account means
+resending replaces the previous challenge. Persistent account limits enforce a
+60-second cooldown and five sends per hour shared across change/reset workflows.
+Challenges are unusable until delivery is accepted. Failed verification delivery invalidates that challenge but retains its send
+budget. Passwords must match and be 12–72 UTF-8 bytes; bcrypt hashes are stored.
+
+The frontend adds /admin/security and /admin/forgot-password, with resend cooldown,
+password visibility controls, and no localStorage credential persistence.
+
+All five email variants use escaped branded HTML plus plain text, with no external
+logo dependency. Public enquiries are saved first, then admin notification and
+customer acknowledgement are attempted independently. Stable idempotency keys are
+contact-enquiry/{id} and contact-acknowledgement/{id}. Honeypots and admin-created
+enquiries send neither acknowledgement nor notification. Delivery failures are
+logged without message content or personal data and do not undo a saved enquiry.
+Security message keys are security-{change|reset|changed}/{challenge_id}.
+
+The database security integration test covers expiry, attempt exhaustion, replay,
+concurrent completion and failed delivery, but remains behind the existing
+GROSBYTE_INTEGRATION_TEST opt-in destructive disposable-database harness. Do not
+run it against production. Unit/provider/browser tests use mocks. Deployment must
+verify migration state, recovery account ownership, mailbox controls and provider
+sender verification. Shared proxy-IP rate limiting remains a deployment concern;
+the new database-backed account email budget does not rely on forwarded IPs.
