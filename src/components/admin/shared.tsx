@@ -108,6 +108,8 @@ export function useUnsaved(dirty: boolean) {
       e.preventDefault();
     };
     const navigate = (e: MouseEvent) => {
+      // Clicking a link inside the visual editor selects text; it does not navigate.
+      if ((e.target as Element).closest('[contenteditable="true"]')) return;
       const a = (e.target as Element).closest("a");
       if (
         a &&

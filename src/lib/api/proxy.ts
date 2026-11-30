@@ -78,7 +78,11 @@ export async function proxy(request: Request, path: string) {
         ? 5308416
         : path.startsWith("auth/")
           ? 4096
-          : 65536;
+          : (path === "admin/blogs" && request.method === "POST") ||
+              (/^admin\/blogs\/[0-9a-f-]+$/.test(path) &&
+                request.method === "PATCH")
+            ? 524288
+            : 65536;
     const reader = request.body.getReader();
     const chunks: Uint8Array[] = [];
     let length = 0;

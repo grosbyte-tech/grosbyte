@@ -1,3 +1,5 @@
+import { RichContent } from "./rich-content";
+import { richHeadings } from "@/lib/blogs/rich-text";
 import { Markdown } from "./markdown";
 import Image from "next/image";
 import Link from "next/link";
@@ -77,9 +79,12 @@ export function RelatedArticlesSection({
 export function ArticleLayout({ post, related, service }: ArticleLayoutProps) {
   const siteUrl = clientEnv.NEXT_PUBLIC_SITE_URL;
   const articleUrl = post.seo?.canonical_url || `${siteUrl}/blogs/${post.slug}`;
-  const tocItems = Array.from(
-    (post.content || "").matchAll(/^#{1,6} (.+)$/gm),
-  ).map((match, i) => ({ id: `section-${i}`, heading: match[1] }));
+  const tocItems =
+    post.content_format === "tiptap_json_v1"
+      ? richHeadings(post.content_json)
+      : Array.from((post.content || "").matchAll(/^#{1,6} (.+)$/gm)).map(
+          (match, i) => ({ id: `section-${i}`, heading: match[1] }),
+        );
 
   return (
     <div className="container editorial-container">
@@ -119,7 +124,11 @@ export function ArticleLayout({ post, related, service }: ArticleLayoutProps) {
             )}
 
             {/* Article Body Content */}
-            <Markdown content={post.content || ""} />
+            {post.content_format === "tiptap_json_v1" ? (
+              <RichContent document={post.content_json} />
+            ) : (
+              <Markdown content={post.content || ""} />
+            )}
 
             {/* Share Article Section */}
             <ShareArticle title={post.title} url={articleUrl} />

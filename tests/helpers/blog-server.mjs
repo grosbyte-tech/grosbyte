@@ -1,7 +1,7 @@
 import http from "node:http";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-export async function blogServer() {
+export async function blogServer({ rich = false } = {}) {
   const requests = [];
   const item = {
     title: "Backend article",
@@ -39,6 +39,99 @@ export async function blogServer() {
       locale: "en_US",
     },
   };
+  detail.content_format = "markdown";
+  if (rich) {
+    delete detail.content;
+    detail.content_format = "tiptap_json_v1";
+    detail.content_json = {
+      type: "doc",
+      content: [
+        {
+          type: "heading",
+          attrs: { level: 1, textAlign: "center" },
+          content: [{ type: "text", text: "Rich heading" }],
+        },
+        {
+          type: "paragraph",
+          content: [
+            {
+              type: "text",
+              text: "Formatted text",
+              marks: [
+                { type: "bold" },
+                { type: "italic" },
+                { type: "underline" },
+                { type: "strike" },
+                { type: "textStyle", attrs: { color: "#2a68e1" } },
+                { type: "highlight", attrs: { color: "#ffff00" } },
+              ],
+            },
+          ],
+        },
+        {
+          type: "paragraph",
+          content: [{ type: "text", text: "<script>alert(1)</script>" }],
+        },
+        {
+          type: "paragraph",
+          content: [
+            {
+              type: "text",
+              text: "Safe link",
+              marks: [
+                {
+                  type: "link",
+                  attrs: { href: "https://example.com", target: "_blank" },
+                },
+              ],
+            },
+          ],
+        },
+        {
+          type: "image",
+          attrs: {
+            mediaId: "33333333-3333-4333-8333-333333333333",
+            src: "https://res.cloudinary.com/test/image/upload/diagram.png",
+            alt: "Diagram",
+          },
+        },
+        {
+          type: "table",
+          content: [
+            {
+              type: "tableRow",
+              content: [
+                {
+                  type: "tableHeader",
+                  attrs: { colspan: 1, rowspan: 1, colwidth: [240] },
+                  content: [
+                    {
+                      type: "paragraph",
+                      content: [{ type: "text", text: "Header" }],
+                    },
+                  ],
+                },
+              ],
+            },
+            {
+              type: "tableRow",
+              content: [
+                {
+                  type: "tableCell",
+                  content: [
+                    {
+                      type: "paragraph",
+                      content: [{ type: "text", text: "Cell" }],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+  }
   const backend = http.createServer((req, res) => {
     const url = new URL(req.url, "http://localhost");
     requests.push({
@@ -55,6 +148,28 @@ export async function blogServer() {
       };
     else if (url.pathname === "/api/v1/blog/categories") data = [category];
     else if (url.pathname === "/api/v1/blogs/backend-article") data = detail;
+    else if (url.pathname === "/api/v1/blogs/unsafe-article")
+      data = {
+        ...detail,
+        content_format: "tiptap_json_v1",
+        content_json: {
+          type: "doc",
+          content: [
+            {
+              type: "paragraph",
+              content: [
+                {
+                  type: "text",
+                  text: "unsafe",
+                  marks: [
+                    { type: "link", attrs: { href: "javascript:alert(1)" } },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      };
     else if (url.pathname === "/api/v1/blogs/backend-article/related")
       data = { items: [], total: 0, page: 1, page_size: 3 };
     else if (

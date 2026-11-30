@@ -284,15 +284,20 @@ test("Blog validation enforces reserved slugs, required drafts and UTF-8 body li
     title: "Title",
     slug: "title",
     excerpt: "Excerpt",
+    content_format: "markdown",
+    content_json: undefined,
     content: "Content",
     category_id: "22222222-2222-4222-8222-222222222222",
   };
   assert.doesNotThrow(() => validateBlog(input));
   assert.throws(() => validateBlog({ ...input, slug: "featured" }), /reserved/);
   assert.throws(() => validateBlog({ ...input, content: "  " }), /required/);
+  assert.doesNotThrow(() =>
+    validateBlog({ ...input, content: "漢".repeat(25000) }),
+  );
   assert.throws(
-    () => validateBlog({ ...input, content: "漢".repeat(25000) }),
-    /64 KiB/,
+    () => validateBlog({ ...input, content: "x".repeat(50001) }),
+    /50000/,
   );
   const payload = blogInput({
     ...input,
@@ -304,4 +309,98 @@ test("Blog validation enforces reserved slugs, required drafts and UTF-8 body li
   assert.equal(payload.id, undefined);
   assert.equal(payload.category_name, undefined);
   assert.equal(payload.cover_image_id, null);
+});
+
+test("Rich schema rejects unsafe or unsupported content and enforces limits", () => {
+  const { load } = modules();
+  const { validateRichDocument, safeRichLink, normalizeColor } = load(
+    "src/lib/blogs/rich-text.ts",
+  );
+  const doc = (node) => ({ type: "doc", content: [node] });
+  const para = (text, marks) => ({
+    type: "paragraph",
+    content: [{ type: "text", text, marks }],
+  });
+  assert.doesNotThrow(() =>
+    validateRichDocument(
+      doc(
+        para("<script>alert(1)</script>", [
+          { type: "underline" },
+          { type: "textStyle", attrs: { color: "#123456" } },
+        ]),
+      ),
+    ),
+  );
+  for (const value of [
+    "javascript:alert(1)",
+    "data:text/html,test",
+    "https://user:pass@example.com",
+    "//example.com",
+    "/test%0a",
+    "mailto:test@example.com?subject=test",
+    "/test\\path",
+  ])
+    assert.equal(safeRichLink(value), false, value);
+  assert.equal(normalizeColor("rgb(42, 104, 225)"), "#2a68e1");
+  assert.throws(
+    () => validateRichDocument(doc({ type: "script" })),
+    /unsupported|nesting/,
+  );
+  assert.throws(
+    () =>
+      validateRichDocument(
+        doc(para("text", [{ type: "textStyle", attrs: { fontSize: "99px" } }])),
+      ),
+    /unsupported/,
+  );
+  assert.throws(
+    () =>
+      validateRichDocument(
+        doc({ type: "image", attrs: { src: "https://example.com/image.png" } }),
+      ),
+    /Media Library/,
+  );
+  assert.throws(
+    () => validateRichDocument(doc({ type: "paragraph" })),
+    /enter text/,
+  );
+  assert.throws(
+    () => validateRichDocument(doc(para("x".repeat(100001)))),
+    /text/,
+  );
+  assert.throws(
+    () =>
+      validateRichDocument(
+        doc({
+          type: "heading",
+          attrs: { level: 7 },
+          content: [{ type: "text", text: "Heading" }],
+        }),
+      ),
+    /heading/,
+  );
+});
+test("Rich payload stores objects and excludes Markdown and read-only source", () => {
+  const { load } = modules();
+  const { blogInput, emptyBlog, validateBlog } = load("src/lib/api/blogs.ts");
+  const doc = {
+    type: "doc",
+    content: [
+      { type: "paragraph", content: [{ type: "text", text: "Rich article" }] },
+    ],
+  };
+  const payload = blogInput({
+    ...emptyBlog,
+    title: "Title",
+    slug: "title",
+    excerpt: "Excerpt",
+    category_id: "22222222-2222-4222-8222-222222222222",
+    content_json: doc,
+    content: "old",
+    original_markdown: "old",
+  });
+  assert.equal(payload.content, undefined);
+  assert.equal(payload.original_markdown, undefined);
+  assert.equal(payload.content_json, doc);
+  assert.doesNotThrow(() => validateBlog(payload));
 });

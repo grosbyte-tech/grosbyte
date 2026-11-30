@@ -273,3 +273,31 @@ test("bounds multipart upload streams and preserves request boundaries", async (
   });
   assert.equal((await proxy(large, "admin/media")).status, 413);
 });
+
+test("Only blog create/PATCH accepts 512 KiB; other admin JSON remains 64 KiB", async () => {
+  const { proxy, calls } = loadApi();
+  const id = "44444444-4444-4444-8444-444444444444";
+  for (const [endpoint, method, bytes, expected] of [
+    ["admin/blogs", "POST", 100000, 201],
+    [`admin/blogs/${id}`, "PATCH", 524288, 201],
+    ["admin/blogs", "POST", 524289, 413],
+    ["admin/blog/categories", "POST", 65537, 413],
+    ["admin/settings", "PATCH", 65537, 413],
+    [`admin/blogs/${id}/publish`, "POST", 65537, 413],
+  ]) {
+    const result = await proxy(
+      new Request("https://grosbyte.com/api/backend/" + endpoint, {
+        method,
+        headers: {
+          Origin: "https://grosbyte.com",
+          "X-CSRF-Protection": "1",
+          "Content-Type": "application/json",
+        },
+        body: "x".repeat(bytes),
+      }),
+      endpoint,
+    );
+    assert.equal(result.status, expected, endpoint + " " + bytes);
+  }
+  assert.equal(calls.length, 2);
+});

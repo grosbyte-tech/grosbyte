@@ -1,3 +1,4 @@
+import { richText } from "./rich-text";
 import "server-only";
 import { cache } from "react";
 import { apiEnv, hasApiConfiguration } from "@/lib/env";
@@ -37,6 +38,7 @@ export function summary(post: PublicBlog): BlogSummary {
     coverImageAlt: post.cover_image_alt,
     serviceSlug: "",
     featured: false,
+    content_format: post.content_format ?? "markdown",
   };
 }
 export function summarizePost(post: BlogPost): BlogSummary {
@@ -44,7 +46,12 @@ export function summarizePost(post: BlogPost): BlogSummary {
     ...post,
     readingMinutes: Math.max(
       1,
-      Math.ceil((post.content || "").split(/\s+/).length / 200),
+      Math.ceil(
+        (post.content_format === "tiptap_json_v1"
+          ? richText(post.content_json)
+          : post.content || ""
+        ).split(/\s+/).length / 200,
+      ),
     ),
   };
 }
@@ -87,6 +94,8 @@ export const findPost = cache(
     return {
       ...summary(post),
       content: post.content,
+      content_format: post.content_format ?? "markdown",
+      content_json: post.content_json,
       seo: {
         ...post.seo,
         og_image_url: brandImage(

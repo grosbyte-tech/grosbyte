@@ -1,3 +1,4 @@
+import type { RichNode, ContentFormat } from "./rich-text";
 import type { ResolvedSeo } from "@/lib/api/types";
 export const blogCategories = [
   "Web Development",
@@ -14,6 +15,8 @@ export type BlogPost = {
   categorySlug?: string;
   updatedAt?: string;
   content?: string;
+  content_format?: ContentFormat;
+  content_json?: RichNode;
   seo?: ResolvedSeo;
   excerpt: string;
   publishedAt: string;

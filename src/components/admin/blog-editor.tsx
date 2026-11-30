@@ -14,7 +14,7 @@ import {
 import { ApiError, errorMessage } from "@/lib/api/client";
 import { Loading, Notice, useResource, useUnsaved } from "./shared";
 import { MediaPicker } from "./media-library";
-import { MarkdownEditor } from "./markdown-editor";
+import { ArticleEditor } from "./article-editor";
 import "@/components/editorial/editorial.css";
 export function BlogEditor({ id }: { id?: string }) {
   const load = useCallback(async () => {
@@ -70,8 +70,9 @@ function Editor({ post, choices }: { post?: AdminBlog; choices: Category[] }) {
       validateBlog(input);
       const result = await blogs.save(input, saved?.id);
       setSaved(result);
-      setInitial(input);
-      setForm(input);
+      const canonical = blogInput(result);
+      setInitial(canonical);
+      setForm(canonical);
       setMessage("Blog saved.");
       if (!saved)
         window.history.replaceState(null, "", `/admin/blogs/${result.id}/edit`);
@@ -137,6 +138,14 @@ function Editor({ post, choices }: { post?: AdminBlog; choices: Category[] }) {
           · Modified: {new Date(saved.updated_at).toLocaleString()}
         </p>
       )}
+      {saved?.original_markdown && (
+        <details className="admin-card">
+          <summary>Original Markdown (read-only)</summary>
+          <pre style={{ whiteSpace: "pre-wrap" }}>
+            {saved.original_markdown}
+          </pre>
+        </details>
+      )}
       <fieldset disabled={busy}>
         <div className="admin-card">
           <div className="admin-form-grid">
@@ -186,9 +195,18 @@ function Editor({ post, choices }: { post?: AdminBlog; choices: Category[] }) {
             Featured article
           </label>
         </div>
-        <MarkdownEditor
-          value={form.content}
-          onChange={(value) => change("content", value)}
+        <ArticleEditor
+          value={form}
+          disabled={busy}
+          onChange={(fields) =>
+            setForm((current) => {
+              const next = { ...current, ...fields };
+              if (fields.content_format === "tiptap_json_v1")
+                delete next.content;
+              else delete next.content_json;
+              return next;
+            })
+          }
         />
         <div className="admin-card">
           <MediaPicker

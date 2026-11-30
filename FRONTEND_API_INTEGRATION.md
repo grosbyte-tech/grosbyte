@@ -10,11 +10,11 @@ Contract inspected from the Go/Gin router, controllers, DTOs, services, reposito
 - Browser requests that establish/use/clear the session must set `credentials: "include"`. HttpOnly means frontend JavaScript cannot read the token. SameSite=Lax requires same-site hosting for authenticated browser fetches (e.g. HTTPS sibling subdomains); CORS credentials do not override SameSite. Server-side frontend requests must explicitly forward the relevant cookie; server-side login must propagate `Set-Cookie` appropriately to the browser.
 - **Write headers**, referenced throughout: `Origin: <FRONTEND_URL>` and `X-CSRF-Protection: 1` on every POST/PATCH/PUT/DELETE, including public contact, login, logout and bodyless actions. This is a fixed header, not a fetched CSRF token. Browser fetch supplies Origin; non-browser/server clients must supply it. Default allowed origin is exactly `http://localhost:3000`.
 - CORS permits one exact `FRONTEND_URL` (scheme, hostname, port; no trailing slash/path). Any supplied different Origin is rejected even on GET. Preflight permits GET/POST/PATCH/PUT/DELETE, and only `Content-Type` and `X-CSRF-Protection` request headers; successful OPTIONS returns 204 without JSON. Credentials are allowed; preflight max-age is 600 seconds.
-- JSON bodies require `Content-Type: application/json` (charset parameters accepted), one object, known fields and correct field types. Unknown fields, malformed JSON, multiple JSON values and null bodies are rejected. Body limits: 4 KiB normally (including authentication), 64 KiB for `/contact` and all `/admin/*` except multipart upload. Limits apply to serialized bytes, independently of character limits.
+- JSON bodies require `Content-Type: application/json` (charset parameters accepted), one object, known fields and correct field types. Unknown fields, malformed JSON, multiple JSON values and null bodies are rejected. Body limits: 4 KiB normally (including authentication), 64 KiB for `/contact` and `/admin/*`, except blog create/PATCH (512 KiB) and multipart media upload. Limits apply to serialized bytes, independently of character limits.
 - Every success has `{ "data": ... }`; every error has `{ "error": { "code": "...", "message": "..." } }`. Timestamps are RFC3339 JSON strings. Responses set `Cache-Control: no-store`.
 - Unless noted, text is trimmed and length limits count Unicode characters; text must be valid UTF-8 and cannot contain control characters except newline/tab. Email is trimmed/lowercased and must parse as a plain address, at most 255 bytes. URL limits also enforce at most 2048 bytes.
 - Resource `:id` path values must be canonical lowercase, hyphenated, nonzero UUIDs. SEO `:id` is instead a page key. Use canonical UUIDs for body references too; all references must exist.
-- PATCH preserves omitted fields. For ordinary pointer fields, null also preserves the value; clear optional strings with `""`. Media-reference PATCH fields explicitly support null to clear. Media alt-text PATCH requires a non-null `alt_text`. Empty PATCH objects are otherwise accepted.
+- PATCH preserves omitted fields. For ordinary pointer fields, null also preserves the value; clear optional strings with `""`. Media-reference PATCH fields explicitly support null to clear. Media alt-text PATCH requires a non-null `alt_text`. Blog `content_json` must be omitted or a valid document; explicit null is rejected. Empty PATCH objects are otherwise accepted.
 
 ### Shared errors
 
@@ -36,7 +36,12 @@ These apply to every endpoint where relevant, in addition to endpoint-specific e
 
 Example error:
 ```json
-{"error":{"code":"invalid_request","message":"Invalid request fields"}}
+{
+  "error": {
+    "code": "invalid_request",
+    "message": "Invalid request fields"
+  }
+}
 ```
 
 ### Pagination and search
@@ -45,7 +50,14 @@ Paginated endpoints: enquiries, media, admin blogs, public blogs, featured and r
 
 A **paged response** means this exact envelope with the endpoint's item objects:
 ```json
-{"data":{"items":[],"total":0,"page":1,"page_size":20}}
+{
+  "data": {
+    "items": [],
+    "total": 0,
+    "page": 1,
+    "page_size": 20
+  }
+}
 ```
 
 `total` is the total matching count, not page length; empty results use `[]`. Items/counts can reflect nearby snapshots during concurrent writes. No cursor, total-pages or sort parameters exist. Categories and page SEO lists are unpaginated arrays.
@@ -365,7 +377,7 @@ Response: **200** ```json
 
 Errors: 400 invalid UUID; 404 missing media; 409 `media_in_use` / `Replace or remove media references before deletion`; 503 `service_unavailable`; 502 `provider_error`.
 
-References from settings, page SEO or any draft/published blog block deletion. Clear/reassign them first. Deletes Cloudinary asset and metadata; remote/database operations are not atomic. If remote deletion succeeds but database completion fails, retry deletion to reconcile. CDN invalidation is requested.
+References from settings, page SEO, blog cover/OG images, or rich-text embedded images in any draft/published blog block deletion. Clear/reassign them first. Deletes Cloudinary asset and metadata; remote/database operations are not atomic. If remote deletion succeeds but database completion fails, retry deletion to reconcile. CDN invalidation is requested.
 
 ## Website settings & SEO
 
@@ -769,13 +781,15 @@ Reassign or delete referencing posts before deleting a category. No admin single
 | `title` | Required, nonblank, ≤200 characters |
 | `slug` | Required, ≤200, same slug regex as categories; `featured` is reserved |
 | `excerpt` | Required, nonblank, ≤1000 |
-| `content` | Required, nonblank Markdown source, ≤50000; whitespace preserved |
+| `content_format` | `markdown` (default on create) or `tiptap_json_v1` |
+| `content` | Required only for Markdown, nonblank, ≤50000 characters; whitespace preserved |
+| `content_json` | Required for rich-text create; Tiptap document object, not a string; schema below |
 | `category_id` | Required, existing nonzero category UUID |
 | `cover_image_id`, `og_image_id` | Optional existing nonzero media UUID or null |
 | `is_featured` | Optional boolean, defaults false |
 | `seo_title`, `seo_description` | Optional, ≤200 / ≤500, empty means inherit |
 
-These are the only create/PATCH fields. `status`, `author_id`, IDs and timestamps are server-controlled and rejected as unknown input fields. Author comes from the admin session. New posts are always drafts. Required fields apply even to drafts. The serialized body must also fit 64 KiB. PATCH follows shared omission/null rules; media null clears references, category null preserves its current value.
+These are the only create/PATCH fields. `status`, `author_id`, IDs and timestamps are server-controlled and rejected as unknown input fields. Author comes from the admin session. New posts are always drafts. Required fields apply even to drafts. Blog create/PATCH bodies must fit 512 KiB; category endpoints retain 64 KiB. Rich-text content rules below take precedence over ordinary PATCH null rules. PATCH follows shared omission/null rules; media null clears references, category null preserves its current value.
 
 Publish sets the first published_at; unpublish returns to draft while preserving it; republish keeps the original time. Repeated publish/unpublish succeeds for an existing post. Updating a published post changes its public content immediately. Public endpoints only return published posts.
 
@@ -799,12 +813,13 @@ Publish sets the first published_at; unpublish returns to draft while preserving
     "status": "draft",
     "published_at": null,
     "created_at": "2026-11-28T06:00:00Z",
-    "updated_at": "2026-11-28T06:00:00Z"
+    "updated_at": "2026-11-28T06:00:00Z",
+    "content_format": "markdown"
   }
 }
 ```
 
-Admin GET/list return the same fields, including full Markdown content, plus `category_name` and `category_slug`. They also include `cover_image_url`, `cover_image_alt`, `og_image_url` when nonempty. These joined fields are omitted from mutation responses. Example admin detail:
+Admin GET/list return the same fields, including the active content representation, plus `category_name` and `category_slug`. They also include `cover_image_url`, `cover_image_alt`, `og_image_url` when nonempty. These joined fields are omitted from mutation responses. Example admin detail:
 
 ```json
 {
@@ -826,7 +841,8 @@ Admin GET/list return the same fields, including full Markdown content, plus `ca
     "created_at": "2026-11-28T06:00:00Z",
     "updated_at": "2026-11-28T06:00:00Z",
     "category_name": "Web Development",
-    "category_slug": "web-development"
+    "category_slug": "web-development",
+    "content_format": "markdown"
   }
 }
 ```
@@ -846,7 +862,8 @@ Admin GET/list return the same fields, including full Markdown content, plus `ca
         "cover_image_url": "",
         "cover_image_alt": "",
         "published_at": "2026-11-28T06:00:00Z",
-        "updated_at": "2026-11-28T06:00:00Z"
+        "updated_at": "2026-11-28T06:00:00Z",
+        "content_format": "markdown"
       }
     ],
     "total": 1,
@@ -855,6 +872,151 @@ Admin GET/list return the same fields, including full Markdown content, plus `ca
   }
 }
 ```
+
+### Versioned rich-text content contract
+
+Apply Goose migration `00006_blog_rich_text.sql` before deploying this API. Existing rows default to `markdown`, with their content unchanged and content_json SQL NULL. No automatic Markdown conversion occurs. The migration's rollback refuses to run while any rich-text articles remain, avoiding silent loss.
+
+Existing endpoints, success statuses, categories, publishing dates, SEO and cookie/CSRF authentication are unchanged. Examples below show the exact new request fields; UUIDs must reference existing records.
+
+**Create Markdown** — `POST /api/v1/admin/blogs` (the format may be omitted for old clients):
+
+```json
+{
+  "title": "Markdown article",
+  "slug": "markdown-article",
+  "excerpt": "A short summary.",
+  "category_id": "22222222-2222-4222-8222-222222222222",
+  "content_format": "markdown",
+  "content": "# Heading\n\nOriginal Markdown remains unchanged."
+}
+```
+
+**Create rich text** — same endpoint, with a JSON object instead of Markdown:
+
+```json
+{
+  "title": "Rich article",
+  "slug": "rich-article",
+  "excerpt": "A short summary.",
+  "category_id": "22222222-2222-4222-8222-222222222222",
+  "content_format": "tiptap_json_v1",
+  "content_json": {
+    "type": "doc",
+    "content": [
+      {"type": "heading", "attrs": {"level": 2, "textAlign": "left"}, "content": [{"type": "text", "text": "Introduction"}]},
+      {"type": "paragraph", "content": [{"type": "text", "text": "Formatted text", "marks": [{"type": "bold"}, {"type": "underline"}, {"type": "textStyle", "attrs": {"color": "#336699"}}, {"type": "highlight", "attrs": {"color": "#ffff00"}}]}]},
+      {"type": "image", "attrs": {"mediaId": "33333333-3333-4333-8333-333333333333", "alt": "Project diagram"}},
+      {"type": "paragraph", "content": [{"type": "text", "text": "Text after the image."}]}
+    ]
+  }
+}
+```
+
+Do not send nonempty content with a rich-text create, or content_json with a Markdown create. Missing/empty/null content_format on create defaults to markdown; all other unrecognized format values fail. On PATCH, omitted/null content_format preserves the existing format; empty or unknown strings fail. `content_json: null` is invalid for either format; omit the field when not editing it. Rich content is a JSON object, never JSON serialized inside a string.
+
+**PATCH semantics** — `PATCH /api/v1/admin/blogs/:id`:
+
+| Intent | Send |
+| --- | --- |
+| Edit legacy Markdown | `{"content":"Updated Markdown"}` |
+| Edit existing rich text | `{"content_json":{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Updated text"}]}]}}` |
+| Change title/SEO/etc. | Only changed fields; both content representations are preserved |
+| Explicit Markdown → rich text | `content_format: "tiptap_json_v1"` and a complete valid content_json; omit content |
+| Explicit rich text → Markdown | `content_format: "markdown"` and complete nonblank content; omit content_json |
+
+A format switch requires the new representation in the same request. Sending content_json to a Markdown post without switching format fails. Sending a non-null content field to a rich-text post without explicitly switching to Markdown fails, preventing old editors from overwriting rich content. Ordinary content:null remains an omitted PATCH field. Every content_json update replaces the whole document; JSON-tree patches are not supported.
+
+On Markdown → rich conversion, the database retains the original Markdown verbatim. On an explicit switch back to Markdown, the supplied content becomes authoritative and content_json is cleared; clients should export rich content first if they need to retain both versions. There is no revision-history endpoint.
+
+**Response shapes**:
+
+- Admin create/PATCH/publish/unpublish/detail/list: always content_format. Markdown posts include content and omit content_json. Rich posts include content_json and omit content. If a rich post was converted from Markdown, admins additionally receive read-only original_markdown containing that preserved source; otherwise it is omitted. Do not send original_markdown back in writes.
+- Public detail: content_format plus only the active representation; never original_markdown. The existing SEO object and other public fields are unchanged. Embedded image nodes include mediaId and canonical src; these asset UUIDs are identifiers, not credentials.
+- Public list/featured/related: content_format but neither content nor content_json. Admin lists still include complete active content.
+- Rich JSON uses native objects/arrays, not quoted JSON strings. Object key order, insignificant whitespace and empty optional arrays/maps may normalize. Text, marks, supported attributes and node order are retained. Image src is resolved from the database.
+
+Example **201 rich-text create response** without images (joined category/image fields remain omitted from mutations):
+
+```json
+{
+  "data": {
+    "id": "44444444-4444-4444-8444-444444444444",
+    "title": "Rich article",
+    "slug": "rich-article",
+    "excerpt": "A short summary.",
+    "content_format": "tiptap_json_v1",
+    "content_json": {"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Hello rich text"}]}]},
+    "category_id": "22222222-2222-4222-8222-222222222222",
+    "cover_image_id": null,
+    "is_featured": false,
+    "seo_title": "",
+    "seo_description": "",
+    "og_image_id": null,
+    "author_id": "11111111-1111-4111-8111-111111111111",
+    "status": "draft",
+    "published_at": null,
+    "created_at": "2026-11-30T06:00:00Z",
+    "updated_at": "2026-11-30T06:00:00Z"
+  }
+}
+```
+
+#### Allowed Tiptap schema (v1)
+
+The root is one `doc` with a nonempty block content array. Node keys are only type, attrs, content, marks and text. Unknown keys, nodes, marks, attributes, duplicate object keys and invalid nesting are rejected with 400 invalid_request. Text must be valid Unicode and satisfy the shared control-character rules. Empty paragraphs are allowed inside a meaningful document. At least one non-whitespace text node or valid image is required, even for drafts; rules/blank paragraphs alone do not qualify.
+
+| Node | Allowed attrs and children |
+| --- | --- |
+| `doc` | No attrs; block children |
+| `paragraph` | Optional textAlign; text/hardBreak children |
+| `heading` | Required integer level 1–6; optional textAlign; text/hardBreak children |
+| `text` | Required nonempty text string; optional marks; no attrs/children |
+| `hardBreak`, `horizontalRule` | No attrs/children; hardBreak is inline, horizontalRule is a block |
+| `blockquote` | No attrs; one or more blocks |
+| `bulletList` | No attrs; one or more listItem nodes |
+| `orderedList` | Optional start integer 1–1000000 (null accepted as default), optional type null/1/a/A/i/I (non-null values are strings); one or more listItem nodes |
+| `listItem` | No attrs; first child paragraph, then blocks |
+| `table` | No attrs; 1–100 tableRow children |
+| `tableRow` | No attrs; 1–20 tableCell/tableHeader children |
+| `tableCell`, `tableHeader` | Optional colspan/rowspan integers 1–20 (default 1); colwidth null or one integer 0–4096 per spanned column; one or more blocks; direct nested tables rejected |
+| `image` | Required mediaId, optional src, alt, title, width, height; block node with no children/marks |
+
+Text alignment accepts left, center, right, justify or null, only on paragraphs/headings. Table spans must form a rectangular grid of at most 20 columns, without overlaps or out-of-range row spans.
+
+Marks are allowed on text/hardBreak, with no duplicate mark types:
+
+| Mark | Allowed attrs |
+| --- | --- |
+| `bold`, `italic`, `underline`, `strike` | None |
+| `textStyle` | color |
+| `highlight` | color |
+| `link` | href, target, rel, class |
+
+Colors accept null or hexadecimal `#RGB`, `#RRGGBB`, `#RRGGBBAA` only. Normalize pasted/browser rgb() or named colors to hex before submission. Arbitrary CSS, styles, classes and event attributes are not accepted.
+
+Links require href of at most 2048 bytes: absolute HTTP(S) without credentials, a root-relative path (not `//`), a fragment, or a plain `mailto:` email without query/fragment. Javascript/data/file URLs, backslashes and raw/percent-encoded control characters are rejected. target is omitted/null/_self/_blank. rel is omitted/null or a whitespace-separated subset of noopener/noreferrer/nofollow, at most 100 characters. class may only be omitted/null. Frontend rendering must enforce noopener/noreferrer for external blank-target links.
+
+Images use a canonical nonzero media UUID in attrs.mediaId. Upload/select through the existing admin Media API; there is no new upload route. src can be omitted/null or a valid HTTPS URL, but the backend always replaces it with the selected asset's stored secure_url before saving. Missing assets return 400 invalid_media_reference. alt/title are optional/null, at most 500 characters; width/height are optional/null integers 1–8192. External URL-only images, data/blob URLs, arbitrary embeds and untracked images are rejected. Backend processing never fetches client-provided URLs.
+
+#### Limits, publishing and media integrity
+
+- POST /admin/blogs and PATCH /admin/blogs/:id: 512 KiB total serialized request (524288 bytes); oversize requests return 413 body_too_large. Other admin JSON routes retain 64 KiB.
+- Rich documents: at most 256 KiB compact JSON (262144 bytes), including resolved image URLs; raw document input at most 512 KiB. JSONB formatting whitespace does not consume the compact limit.
+- At most 5000 nodes, depth 32 (root counts as depth 1), 100000 Unicode text characters total, 100 image occurrences. Excess or malformed content returns 400 invalid_request.
+- Markdown retains its original 50000-character limit and exact whitespace.
+- Active content is validated again under a post row lock when publishing. Drafts and already-published edits must also be valid. Unpublish remains available even if stored content needs repair.
+- Extracted unique embedded media IDs are written to blog_content_media in the same transaction as the document. Media rows are locked in UUID order before attaching references; foreign keys use ON DELETE RESTRICT. Both draft and published references block remote deletion with 409 media_in_use. Replacing content removes obsolete references; deleting a post cascades its references but does not delete assets.
+- Media deletion also checks stored Markdown for the asset's exact secure_url, including reference-style links and original Markdown retained after conversion. This conservative check protects legacy drafts and published articles without a backfill; a URL mentioned as plain text also blocks deletion. Markdown create/save/publish locks matching media rows in UUID order and records their IDs in blog_content_media without rewriting the Markdown. Existing Tiptap and cover/OG/settings/page reference protection remains unchanged. Arbitrary transformed/external URL aliases are not resolved to media IDs.
+
+#### Frontend integration requirements
+
+1. Keep rendering/editing Markdown when content_format is markdown. Do not auto-convert on load or use a Markdown fallback when reading a rich-text post.
+2. Use editor.getJSON() for rich articles and load content_json into Tiptap. Configure only the schema above: disable unsupported StarterKit features such as code/codeBlock. Add the matching underline, color/textStyle, multicolor highlight, link, textAlign, table and image extensions as needed. This follows Tiptap's [JSON persistence model](https://tiptap.dev/docs/guides/output-json-html).
+3. Extend the image node schema to retain mediaId; otherwise Tiptap can drop it on load/save. Use block images (inline:false) between paragraphs. Supply the existing media secure_url for editor preview; save mediaId and use the backend's canonical response afterward.
+4. Update frontend API types, editor validation and the Next.js proxy's existing 64 KiB blog-write limit to the 512 KiB backend limit. Do not raise unrelated route limits. No frontend files were changed by this backend upgrade.
+5. Render rich content with an allowlisted JSON-to-React/HTML renderer matching the same extensions; derive the table of contents from heading nodes. Escape text, validate link/image protocols and sanitize HTML if inserting generated HTML. JSON and admin authentication alone do not make arbitrary HTML safe. Strings containing HTML inside text nodes are literal text, not executable nodes.
+6. Preserve existing SEO handling and apply final SEO titles only once. A body H1 is now retained as level 1; frontend heading semantics/styles must be decided explicitly, not silently converted by the API.
 
 ### GET `/api/v1/blogs`
 
@@ -866,7 +1028,7 @@ Response: **200** Public Blog paged response example above.
 
 Errors: 400 invalid pagination/search/category slug.
 
-Sorts by published_at DESC, id DESC; search checks title + excerpt. Valid nonexistent category returns an empty list. Public status query is ignored. List items omit content, SEO, IDs, status, is_featured and editorial fields.
+Sorts by published_at DESC, id DESC; search checks title + excerpt. Valid nonexistent category returns an empty list. Public status query is ignored. List items include content_format, but omit content, content_json, SEO, IDs, status, is_featured and editorial fields.
 
 ### GET `/api/v1/blogs/featured`
 
@@ -912,14 +1074,15 @@ Response: **200** ```json
       "robots_follow": true,
       "twitter_card": "summary_large_image",
       "locale": "en_US"
-    }
+    },
+    "content_format": "markdown"
   }
 }
 ```
 
 Errors: 400 invalid slug; 404 missing/unpublished post (or missing SEO dependency).
 
-Detail adds raw Markdown content and effective seo; seo.page_key is the empty string. SEO title/description inherit global site_title/meta_description when post SEO text is empty (not article title/excerpt). A post SEO title uses the global title template once. OG text uses post SEO text, then global OG values, then effective title/description. OG image precedence: post OG → cover → global default. Canonical is canonical_site_url + /blogs/{slug}. Render Markdown with raw HTML disabled or sanitized and safe URL protocols.
+Detail adds content_format and either Markdown content or Tiptap content_json, plus effective seo; seo.page_key is the empty string. SEO title/description inherit global site_title/meta_description when post SEO text is empty (not article title/excerpt). A post SEO title uses the global title template once. OG text uses post SEO text, then global OG values, then effective title/description. OG image precedence: post OG → cover → global default. Canonical is canonical_site_url + /blogs/{slug}. Render Markdown with raw HTML disabled or sanitized and safe URL protocols.
 
 ### GET `/api/v1/blogs/:slug/related`
 
@@ -970,7 +1133,8 @@ Request: ```json
   "is_featured": false,
   "seo_title": "Website guide",
   "seo_description": "Plan a useful website.",
-  "og_image_id": null
+  "og_image_id": null,
+  "content_format": "markdown"
 }
 ```
 
@@ -1017,7 +1181,8 @@ Response: **200** ```json
     "status": "published",
     "published_at": "2026-11-28T06:00:00Z",
     "created_at": "2026-11-28T06:00:00Z",
-    "updated_at": "2026-11-28T06:00:00Z"
+    "updated_at": "2026-11-28T06:00:00Z",
+    "content_format": "markdown"
   }
 }
 ```
@@ -1050,7 +1215,8 @@ Response: **200** ```json
     "status": "draft",
     "published_at": "2026-11-28T06:00:00Z",
     "created_at": "2026-11-28T06:00:00Z",
-    "updated_at": "2026-11-28T06:00:00Z"
+    "updated_at": "2026-11-28T06:00:00Z",
+    "content_format": "markdown"
   }
 }
 ```
@@ -1113,4 +1279,14 @@ Errors: 503 `not_ready` / `Service unavailable` if the database ping fails (2-se
 
 ## Source traceability
 
-The contract above was checked against `internal/server/router.go`; `internal/modules/{auth,contacts,media,settings,blogs}/{routes,controller,dto,models,service,repository}.go`; `internal/middleware/{auth,cors,security,rate_limit}.go`; `internal/request/request.go`; `internal/validation/validation.go`; `internal/response/*`; `internal/database/errors.go`; `internal/database/queries/*`; `migrations/00005_create_blogs.sql`; `internal/config/config.go`; and `internal/platform/cloudinary/cloudinary.go`. The guide is self-contained; these paths are provenance, not required frontend dependencies.
+The contract above was checked against `internal/server/router.go`; `internal/modules/{auth,contacts,media,settings,blogs}/{routes,controller,dto,models,service,repository}.go`; `internal/middleware/{auth,cors,security,rate_limit}.go`; `internal/request/request.go`; `internal/validation/validation.go`; `internal/response/*`; `internal/database/errors.go`; `internal/database/queries/*`; `migrations/00005_create_blogs.sql`; `migrations/00006_blog_rich_text.sql`; `internal/modules/blogs/content.go`; `internal/config/config.go`; and `internal/platform/cloudinary/cloudinary.go`. The guide is self-contained; these paths are provenance, not required frontend dependencies.
+
+### Contact email ownership and duplicate protection
+
+Only the Go contact service sends contact notifications. The Next.js `/api/contact` route forwards one request to `POST /api/v1/contact`; it must not send a second notification or a fallback email. Keep `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, and `ADMIN_NOTIFICATION_EMAIL` exclusively in the backend environment. All three absent disables notification delivery; partial configuration fails startup. Sender/recipient come from backend configuration, subject is fixed, and content is plain text generated from the saved enquiry. Public callers cannot choose recipient, subject or HTML.
+
+The service validates and rate-limits public submissions, persists the enquiry, then makes one bounded notification attempt. Invalid/honeypot submissions and failed inserts send no email; admin CRUD sends no notifications. Delivery failure is logged safely and the saved submission still returns 201. There are no automatic delivery retries.
+
+Resend receives `Idempotency-Key: contact-enquiry/<persisted-enquiry-UUID>`. Repeated provider requests for the same enquiry and payload are deduplicated within [Resend's 24-hour window](https://resend.com/blog/engineering-idempotency-keys). This is not contact-request idempotency: separate successful POSTs create separate enquiries and keys, even with identical form contents. The frontend's submit lock prevents simultaneous clicks; its legacy `submissionId` is not part of the Go API contract. Do not automatically retry an ambiguous contact POST expecting deduplication.
+
+The HTTP request/response contract is unchanged. Behind the Next.js proxy, Go currently rate-limits the proxy's IP because forwarded IP headers are deliberately untrusted; visitors through one proxy share that limiter.
