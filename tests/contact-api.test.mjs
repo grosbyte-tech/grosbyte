@@ -9,6 +9,9 @@ import ts from "typescript";
 const require = createRequire(import.meta.url);
 function loadApi({
   configured = true,
+  websiteApi,
+  responseBody = { data: [] },
+  responseHeaders,
   providerStatus = 200,
   throws = false,
 } = {}) {
@@ -31,7 +34,8 @@ function loadApi({
         require: (name) =>
           name === "@/lib/contact" || name === "@/lib/contact/contact"
             ? load("src/lib/contact/contact.ts")
-            : name === "./service-options" || name === "@/lib/services/service-options"
+            : name === "./service-options" ||
+                name === "@/lib/services/service-options"
               ? load("src/lib/services/service-options.ts")
               : name === "@/lib/env"
                 ? load("src/lib/env.ts")
@@ -44,19 +48,22 @@ function loadApi({
         Date,
         console: { error() {} },
         process: {
-          env: configured
-            ? {
-                RESEND_API_KEY: "test-only",
-                EMAIL_FROM: "test@example.com",
-                CONTACT_EMAIL: "team@example.com",
-              }
-            : {},
+          env: websiteApi
+            ? { GROSBYTE_WEBSITE_API_URL: websiteApi }
+            : configured
+              ? {
+                  RESEND_API_KEY: "test-only",
+                  EMAIL_FROM: "test@example.com",
+                  CONTACT_EMAIL: "team@example.com",
+                }
+              : {},
         },
         fetch: async (url, options) => {
           calls.push({ url, options });
           if (throws) throw new Error("Network unavailable");
-          return new Response(JSON.stringify({ data: [] }), {
+          return new Response(JSON.stringify(responseBody), {
             status: providerStatus,
+            headers: responseHeaders,
           });
         },
       },
@@ -235,15 +242,12 @@ test("health check endpoint returns healthy status", async () => {
 });
 
 test("validateContactServerEnv raises descriptive error when configuration is missing", () => {
-  const code = ts.transpileModule(
-    fs.readFileSync("src/lib/env.ts", "utf8"),
-    {
-      compilerOptions: {
-        module: ts.ModuleKind.CommonJS,
-        target: ts.ScriptTarget.ES2022,
-      },
+  const code = ts.transpileModule(fs.readFileSync("src/lib/env.ts", "utf8"), {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
     },
-  ).outputText;
+  }).outputText;
   const mod = { exports: {} };
   vm.runInNewContext(code, {
     module: mod,
@@ -255,4 +259,52 @@ test("validateContactServerEnv raises descriptive error when configuration is mi
     () => validateContactServerEnv(),
     /Missing required contact email configuration: RESEND_API_KEY, EMAIL_FROM, CONTACT_EMAIL/,
   );
+});
+
+test("Company OS receives exactly one request with the Go-compatible contact fields", async () => {
+  const { POST, calls } = loadApi({
+    websiteApi: "https://website-api.example.com/api/v1",
+    providerStatus: 201,
+    responseBody: {
+      data: { message: "Thank you. Your enquiry has been received." },
+    },
+  });
+  const payload = valid();
+  assert.equal((await POST(request(payload))).status, 200);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, "https://website-api.example.com/api/v1/contact");
+  assert.equal(calls[0].options.headers.Origin, "https://grosbyte.com");
+  assert.equal(calls[0].options.headers["X-CSRF-Protection"], "1");
+  assert.equal(calls[0].options.redirect, "error");
+  assert.deepEqual(JSON.parse(calls[0].options.body), {
+    full_name: payload.name,
+    email: payload.email,
+    phone: payload.phone,
+    company_name: payload.company,
+    service_interest: payload.service,
+    project_description: payload.message,
+    estimated_budget: payload.budget,
+  });
+});
+
+test("Company OS throttling preserves Retry-After and failed requests make no mail fallback", async () => {
+  const api = "https://website-api.example.com/api/v1";
+  const limited = loadApi({
+    websiteApi: api,
+    providerStatus: 429,
+    responseHeaders: { "Retry-After": "57" },
+  });
+  const response = await limited.POST(request(valid()));
+  assert.equal(response.status, 429);
+  assert.equal(response.headers.get("Retry-After"), "57");
+  assert.equal(limited.calls.length, 1);
+  for (const options of [
+    { throws: true },
+    { providerStatus: 502 },
+    { providerStatus: 201 },
+  ]) {
+    const failed = loadApi({ websiteApi: api, ...options });
+    assert.equal((await failed.POST(request(valid()))).status, 502);
+    assert.equal(failed.calls.length, 1);
+  }
 });

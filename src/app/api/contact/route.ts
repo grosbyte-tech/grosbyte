@@ -5,7 +5,7 @@ import {
   validateContactFields,
   type ContactValues,
 } from "@/lib/contact/contact";
-import { validateContactServerEnv } from "@/lib/env";
+import { websiteApiBase, validateContactServerEnv } from "@/lib/env";
 
 // Best-effort per-instance protection; deployment-level limits should complement this.
 const attempts = new Map<string, { count: number; expires: number }>();
@@ -115,6 +115,11 @@ export async function POST(request: Request) {
       { status: 429, headers: { "Retry-After": "600" } },
     );
 
+  const websiteApi = websiteApiBase();
+  if (websiteApi && origin) {
+    return forwardEnquiry(websiteApi, new URL(origin).origin, values);
+  }
+
   let serverEnv: ReturnType<typeof validateContactServerEnv>;
   try {
     serverEnv = validateContactServerEnv();
@@ -220,6 +225,71 @@ export async function POST(request: Request) {
       { status: 502 },
     );
   }
+}
+
+async function forwardEnquiry(
+  base: URL,
+  origin: string,
+  values: ContactValues,
+) {
+  try {
+    const response = await fetch(new URL("contact", base).href, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: origin,
+        "X-CSRF-Protection": "1",
+      },
+      body: JSON.stringify({
+        full_name: values.name,
+        email: values.email,
+        phone: values.phone,
+        company_name: values.company,
+        service_interest: values.service,
+        project_description: values.message,
+        estimated_budget: values.budget,
+      }),
+      cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.timeout(10000),
+    });
+
+    if (response.status === 201) {
+      const receipt = (await response.json()) as {
+        data?: { message?: unknown };
+      } | null;
+      if (typeof receipt?.data?.message !== "string")
+        throw new Error("Invalid enquiry receipt.");
+      return Response.json({
+        message:
+          "Thank you! Your enquiry has been sent. We’ll get back to you soon.",
+      });
+    }
+    if (response.status === 429) {
+      const provided = response.headers.get("retry-after");
+      const retryAfter =
+        provided && /^\d{1,6}$/.test(provided) ? provided : "60";
+      return Response.json(
+        { message: "Too many enquiries. Please wait and try again." },
+        {
+          status: 429,
+          headers: { "Retry-After": retryAfter },
+        },
+      );
+    }
+    console.error("Website API rejected an enquiry.", {
+      status: response.status,
+    });
+  } catch {
+    console.error("Website enquiry receipt could not be confirmed.");
+  }
+  return Response.json(
+    {
+      message:
+        "We could not confirm delivery. Please try again or email contact@grosbyte.com.",
+    },
+    { status: 502 },
+  );
 }
 
 function stringValue(value: unknown) {

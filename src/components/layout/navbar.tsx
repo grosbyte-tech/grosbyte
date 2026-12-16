@@ -1,5 +1,6 @@
 "use client";
 
+import type { PublicSettings } from "@/lib/website/public-api";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -26,7 +27,7 @@ const icons = {
   "/blogs": BookOpen,
 } as const;
 
-export function Navbar() {
+export function Navbar({ site }: { site?: PublicSettings } = {}) {
   const pathname = usePathname();
   const resolveHref = (href: string) =>
     href.startsWith("#") && pathname !== "/" ? `/${href}` : href;
@@ -126,9 +127,7 @@ export function Navbar() {
 
   return (
     <>
-      <header
-        className={`site-header ${isScrolled ? "is-scrolled" : ""}`}
-      >
+      <header className={`site-header ${isScrolled ? "is-scrolled" : ""}`}>
         <nav className="nav-shell relative" aria-label="Main navigation">
           <Link
             className="brand"
@@ -137,8 +136,9 @@ export function Navbar() {
           >
             <span className="navbar-logo">
               <Image
-                src="/images/brand/logo.png"
-                alt="Grosbyte Technologies Logo"
+                src={site?.logo_url || "/images/brand/logo.png"}
+                unoptimized={Boolean(site?.logo_url.startsWith("https:"))}
+                alt={(site?.website_name || "Grosbyte Technologies") + " Logo"}
                 width={42}
                 height={42}
                 preload
@@ -146,7 +146,7 @@ export function Navbar() {
               />
             </span>
             <span className="font-extrabold tracking-tight">
-              Grosbyte Technologies
+              {site?.website_name || "Grosbyte Technologies"}
             </span>
           </Link>
 

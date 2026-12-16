@@ -44,3 +44,24 @@ export const clientEnv: ClientEnv = {
   NEXT_PUBLIC_CDN_URL: process.env.NEXT_PUBLIC_CDN_URL,
   NEXT_PUBLIC_VIDEO_CDN_URL: process.env.NEXT_PUBLIC_VIDEO_CDN_URL,
 };
+
+export function websiteApiBase(): URL | undefined {
+  const configured = process.env.GROSBYTE_WEBSITE_API_URL?.trim();
+  if (!configured) return undefined;
+  const url = new URL(configured);
+  const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  if (
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash ||
+    (url.protocol !== "https:" && !(local && url.protocol === "http:")) ||
+    url.pathname.replace(/\/$/, "") !== "/api/v1"
+  ) {
+    throw new Error(
+      "GROSBYTE_WEBSITE_API_URL must be an HTTPS API base ending in /api/v1. Local HTTP is supported.",
+    );
+  }
+  url.pathname = "/api/v1/";
+  return url;
+}

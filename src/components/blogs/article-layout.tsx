@@ -6,7 +6,8 @@ import { ArticleCard, ArticleMeta } from "@/components/blogs/article-card";
 import { ShareArticle } from "@/components/blogs/share-article";
 import { TableOfContents } from "@/components/blogs/table-of-contents";
 import { clientEnv } from "@/lib/env";
-import { summarizePost } from "@/lib/blogs/repository";
+import { summarizePost } from "@/lib/blogs/presentation";
+import { PublishedContent, publishedHeadings } from "./published-content";
 import type { BlogPost, BlogSummary } from "@/lib/blogs/types";
 import type { ServiceDetail } from "@/lib/services/services";
 
@@ -75,11 +76,13 @@ export function RelatedArticlesSection({
 
 export function ArticleLayout({ post, related, service }: ArticleLayoutProps) {
   const siteUrl = clientEnv.NEXT_PUBLIC_SITE_URL;
-  const articleUrl = `${siteUrl}/blogs/${post.slug}`;
-  const tocItems = post.sections.map((section, i) => ({
-    id: `section-${i}`,
-    heading: section.heading,
-  }));
+  const articleUrl = post.seo?.canonical_url ?? `${siteUrl}/blogs/${post.slug}`;
+  const tocItems = post.content
+    ? publishedHeadings(post.content)
+    : post.sections.map((section, i) => ({
+        id: `section-${i}`,
+        heading: section.heading,
+      }));
 
   return (
     <div className="container editorial-container">
@@ -118,19 +121,23 @@ export function ArticleLayout({ post, related, service }: ArticleLayoutProps) {
             )}
 
             {/* Article Body Content */}
-            {post.sections.map((section, i) => (
-              <section
-                key={section.heading}
-                id={`section-${i}`}
-                aria-labelledby={`section-heading-${i}`}
-                className="article-section"
-              >
-                <h2 id={`section-heading-${i}`}>{section.heading}</h2>
-                {section.paragraphs.map((paragraph, pIdx) => (
-                  <p key={pIdx}>{paragraph}</p>
-                ))}
-              </section>
-            ))}
+            {post.content ? (
+              <PublishedContent content={post.content} />
+            ) : (
+              post.sections.map((section, i) => (
+                <section
+                  key={section.heading}
+                  id={`section-${i}`}
+                  aria-labelledby={`section-heading-${i}`}
+                  className="article-section"
+                >
+                  <h2 id={`section-heading-${i}`}>{section.heading}</h2>
+                  {section.paragraphs.map((paragraph, pIdx) => (
+                    <p key={pIdx}>{paragraph}</p>
+                  ))}
+                </section>
+              ))
+            )}
 
             {/* Share Article Section */}
             <ShareArticle title={post.title} url={articleUrl} />

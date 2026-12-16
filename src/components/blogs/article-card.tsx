@@ -1,5 +1,6 @@
 "use client";
 
+import { publicationTime } from "@/lib/blogs/presentation";
 import Image from "next/image";
 import Link from "next/link";
 import { useTranslation } from "@/contexts/language-context";
@@ -15,7 +16,7 @@ const dateLocales: Record<string, string> = {
 export function ArticleMeta({ post }: { post: BlogSummary }) {
   const { language, t } = useTranslation();
   const localizedCategory =
-    t<string>(`blogsPage.posts.${post.slug}.category`) ||
+    (!post.managed && t<string>(`blogsPage.posts.${post.slug}.category`)) ||
     t<string>(`blogsPage.categories.${post.category}`) ||
     post.category;
   const minReadText = t<string>("blogsPage.minRead") || "min read";
@@ -26,7 +27,7 @@ export function ArticleMeta({ post }: { post: BlogSummary }) {
       <span className="text-[#0966fa] font-semibold">{localizedCategory}</span>
       <span>
         <time dateTime={post.publishedAt}>
-          {new Date(`${post.publishedAt}T00:00:00Z`).toLocaleDateString(
+          {new Date(publicationTime(post.publishedAt)).toLocaleDateString(
             dateLocale,
             {
               day: "numeric",
@@ -36,7 +37,7 @@ export function ArticleMeta({ post }: { post: BlogSummary }) {
             },
           )}
         </time>{" "}
-        · {post.readingMinutes} {minReadText}
+        {post.readingMinutes ? `· ${post.readingMinutes} ${minReadText}` : null}
       </span>
     </p>
   );
@@ -45,9 +46,11 @@ export function ArticleMeta({ post }: { post: BlogSummary }) {
 export function ArticleCard({ post }: { post: BlogSummary }) {
   const { t } = useTranslation();
   const localizedTitle =
-    t<string>(`blogsPage.posts.${post.slug}.title`) || post.title;
+    (!post.managed && t<string>(`blogsPage.posts.${post.slug}.title`)) ||
+    post.title;
   const localizedExcerpt =
-    t<string>(`blogsPage.posts.${post.slug}.excerpt`) || post.excerpt;
+    (!post.managed && t<string>(`blogsPage.posts.${post.slug}.excerpt`)) ||
+    post.excerpt;
   const readArticleText = t<string>("blogsPage.readArticle") || "Read article";
 
   return (

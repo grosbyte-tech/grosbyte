@@ -13,6 +13,10 @@ export function BlogList({ posts }: { posts: BlogSummary[] }) {
     (post) => category === "All articles" || post.category === category,
   );
 
+  const categories = posts.some((post) => post.managed)
+    ? [...new Set(posts.map((post) => post.category))]
+    : blogCategories;
+
   const getCategoryLabel = (cat: string) => {
     if (cat === "All articles") {
       return t<string>("blogsPage.filterAll") || "All articles";
@@ -43,7 +47,7 @@ export function BlogList({ posts }: { posts: BlogSummary[] }) {
           t<string>("blogsPage.exploreTitle") || "Filter articles by category"
         }
       >
-        {["All articles", ...blogCategories].map((item) => (
+        {["All articles", ...categories].map((item) => (
           <button
             key={item}
             type="button"

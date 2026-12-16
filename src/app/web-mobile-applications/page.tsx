@@ -1,3 +1,4 @@
+import { websitePageMetadata } from "@/lib/website/metadata";
 import { notFound } from "next/navigation";
 import { getService } from "@/lib/services";
 import { serviceMetadata } from "@/components/services/service-ui";
@@ -6,16 +7,17 @@ import { getServiceSchema } from "@/lib/seo/schema";
 import { WebMobileContent } from "@/components/services/web-mobile-content";
 import "./web-mobile.css";
 
-export const dynamic = "force-static";
-
 export async function generateMetadata() {
   const service = getService("web-mobile-applications");
   if (!service) notFound();
 
-  return serviceMetadata(
-    "Web & Mobile Application Development",
-    "From idea to launch, we build fast, reliable and user-friendly apps for web and mobile.",
-    "/web-mobile-applications",
+  return websitePageMetadata(
+    "service-web-mobile-applications",
+    serviceMetadata(
+      "Web & Mobile Application Development",
+      "From idea to launch, we build fast, reliable and user-friendly apps for web and mobile.",
+      "/web-mobile-applications",
+    ),
   );
 }
 

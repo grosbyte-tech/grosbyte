@@ -11,6 +11,8 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 ARG NEXT_PUBLIC_SITE_URL=https://grosbyte.com
 ENV NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL
+ARG GROSBYTE_WEBSITE_API_URL
+ENV GROSBYTE_WEBSITE_API_URL=$GROSBYTE_WEBSITE_API_URL
 RUN npm run build
 
 FROM base AS runner

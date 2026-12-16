@@ -702,6 +702,7 @@ html:not(.light) .about-page .about-secondary-btn:hover {
   align-items: center;
   position: relative;
   z-index: 2;
+  min-width: 0;
 }
 
 @media (min-width: 1024px) {
@@ -715,6 +716,7 @@ html:not(.light) .about-page .about-secondary-btn:hover {
   position: relative;
   z-index: 2;
   max-width: 660px;
+  min-width: 0;
 }
 
 .about-page .about-cta-eyebrow {
@@ -796,12 +798,15 @@ html:not(.light) .about-page .about-secondary-btn:hover {
   display: flex;
   align-items: center;
   justify-content: center;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .about-page .cta-terminal-wrapper {
   position: relative;
   width: 100%;
   max-width: 480px;
+  min-width: 0;
   user-select: none;
 }
 
@@ -822,6 +827,9 @@ html:not(.light) .about-page .about-secondary-btn:hover {
 
 .about-page .cta-terminal-window {
   position: relative;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   background: rgba(4, 15, 38, 0.9);
   border: 1px solid rgba(0, 210, 255, 0.2);
   border-radius: 18px;
@@ -925,6 +933,9 @@ html:not(.light) .about-page .about-secondary-btn:hover {
   line-height: 1.7;
   color: #cbd5e1;
   background: rgba(3, 11, 28, 0.6);
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .about-page .cta-code-line {
@@ -1044,10 +1055,111 @@ html:not(.light) .about-page .about-secondary-btn:hover {
 }
 
 @media (max-width: 640px) {
+  .about-page .about-closing-cta-section {
+    padding: 2.75rem 0 3.5rem;
+  }
+
+  .about-page .about-cta-card {
+    padding: 28px 18px;
+    border-radius: 20px;
+  }
+
+  .about-page .about-cta-grid {
+    gap: 28px;
+  }
+
+  .about-page .about-cta-eyebrow {
+    font-size: 0.75rem;
+    margin-bottom: 0.85rem;
+  }
+
+  .about-page .about-cta-title {
+    font-size: clamp(1.5rem, 6.2vw, 2.1rem);
+    line-height: 1.2;
+    margin: 0 0 14px;
+    overflow-wrap: break-word;
+    word-break: break-word;
+    text-wrap: balance;
+  }
+
+  .about-page .about-cta-desc {
+    font-size: 0.95rem;
+    line-height: 1.55;
+    margin: 0 0 24px;
+  }
+
+  .about-page .about-cta-actions {
+    gap: 14px;
+  }
+
+  .about-page .cta-terminal-glow {
+    inset: -10px;
+    filter: blur(18px);
+  }
+
+  .about-page .cta-terminal-window {
+    border-radius: 14px;
+  }
+
+  .about-page .cta-terminal-titlebar {
+    padding: 10px 12px;
+  }
+
+  .about-page .cta-terminal-tab {
+    font-size: 0.7rem;
+  }
+
   .about-page .cta-terminal-code {
-    font-size: 0.72rem;
-    padding: 14px;
+    font-size: 0.68rem;
+    line-height: 1.6;
+    padding: 12px 10px;
     overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .about-page .cta-code-line {
+    gap: 8px;
+  }
+
+  .about-page .cta-code-num {
+    min-width: 14px;
+    font-size: 0.62rem;
+  }
+
+  .about-page .cta-code-indent {
+    padding-left: 10px;
+  }
+}
+
+@media (max-width: 380px) {
+  .about-page .about-cta-card {
+    padding: 22px 14px;
+    border-radius: 16px;
+  }
+
+  .about-page .about-cta-title {
+    font-size: clamp(1.35rem, 6vw, 1.6rem);
+  }
+
+  .about-page .about-cta-actions {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .about-page .about-cta-actions .about-cta-btn-primary {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .about-page .about-cta-actions .about-cta-link-secondary {
+    text-align: center;
+    padding: 4px 0;
+  }
+
+  .about-page .cta-terminal-code {
+    font-size: 0.62rem;
+    padding: 10px 8px;
   }
 }
 

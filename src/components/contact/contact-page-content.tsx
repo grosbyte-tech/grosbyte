@@ -1,5 +1,6 @@
 "use client";
 
+import type { PublicSettings } from "@/lib/website/public-api";
 import Image from "next/image";
 import { Mail, Phone, MapPin, ArrowUpRight } from "lucide-react";
 import { EnquiryForm } from "@/components/contact/enquiry-form";
@@ -23,7 +24,17 @@ const socialMeta: Record<
   github: { label: "GitHub", Icon: RealGithubIcon },
 };
 
-export function ContactPageContent() {
+export function ContactPageContent({ site }: { site?: PublicSettings } = {}) {
+  const email = site?.contact_email ?? "contact@grosbyte.com";
+  const phone = site?.contact_phone ?? "+977 9869793130";
+  const links = site
+    ? {
+        instagram: site.instagram_url,
+        facebook: site.facebook_url,
+        linkedin: site.linkedin_url,
+        github: site.github_url,
+      }
+    : socialLinks;
   const { t } = useTranslation();
 
   return (
@@ -78,9 +89,9 @@ export function ContactPageContent() {
 
           <div className="contact-methods">
             <a
-              href="mailto:contact@grosbyte.com"
+              href={"mailto:" + email}
               className="contact-method-card"
-              aria-label="Email contact@grosbyte.com"
+              aria-label={"Email " + email}
             >
               <div className="contact-method-icon" aria-hidden="true">
                 <Mail className="w-5 h-5" />
@@ -89,9 +100,7 @@ export function ContactPageContent() {
                 <span className="contact-method-label">
                   {t("contactPage.emailLabel") || "Email us directly"}
                 </span>
-                <span className="contact-method-value">
-                  contact@grosbyte.com
-                </span>
+                <span className="contact-method-value">{email}</span>
               </div>
               <ArrowUpRight
                 className="contact-method-arrow"
@@ -100,9 +109,9 @@ export function ContactPageContent() {
             </a>
 
             <a
-              href="tel:+9779869793130"
+              href={"tel:" + phone.replace(/\s/g, "")}
               className="contact-method-card"
-              aria-label="Call +977 9869793130"
+              aria-label={"Call " + phone}
             >
               <div className="contact-method-icon" aria-hidden="true">
                 <Phone className="w-5 h-5" />
@@ -111,7 +120,7 @@ export function ContactPageContent() {
                 <span className="contact-method-label">
                   {t("contactPage.callLabel") || "Call our team"}
                 </span>
-                <span className="contact-method-value">+977 9869793130</span>
+                <span className="contact-method-value">{phone}</span>
               </div>
               <ArrowUpRight
                 className="contact-method-arrow"
@@ -128,7 +137,8 @@ export function ContactPageContent() {
                   {t("contactPage.locationLabel") || "Office location"}
                 </span>
                 <span className="contact-method-value">
-                  {t("contactPage.locationValue") || "Kathmandu, Nepal"}
+                  {site?.business_address ??
+                    (t("contactPage.locationValue") || "Kathmandu, Nepal")}
                 </span>
               </div>
               <span className="contact-method-badge">UTC+5:45</span>
@@ -140,9 +150,9 @@ export function ContactPageContent() {
               {t("contactPage.socialLabel") || "Connect with us"}
             </span>
             <nav className="contact-social-pills" aria-label="Social media">
-              {Object.entries(socialLinks).map(([name, href]) => {
+              {Object.entries(links).map(([name, href]) => {
                 const meta = socialMeta[name];
-                if (!meta) return null;
+                if (!meta || !href) return null;
                 const { label, Icon } = meta;
                 return (
                   <a

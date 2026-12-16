@@ -1,3 +1,4 @@
+import { websitePageMetadata } from "@/lib/website/metadata";
 import type { Metadata } from "next";
 import { AboutPageContent } from "@/components/about/about-page-content";
 import "./about.css";
@@ -7,7 +8,7 @@ const fullTitle = `${title} | Grosbyte Technologies`;
 const description =
   "Meet Grosbyte Technologies, a Nepal-based technology company focused on practical software, websites, applications, automation, and digital marketing.";
 
-export const metadata: Metadata = {
+const fallbackMetadata: Metadata = {
   title,
   description,
   alternates: { canonical: "/about" },
@@ -34,6 +35,10 @@ export const metadata: Metadata = {
     images: ["/images/brand/og-default.png"],
   },
 };
+
+export function generateMetadata() {
+  return websitePageMetadata("about", fallbackMetadata);
+}
 
 export default function AboutPage() {
   return (

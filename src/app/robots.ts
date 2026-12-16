@@ -1,12 +1,15 @@
 import type { MetadataRoute } from "next";
+import { getPublicSettings } from "@/lib/website/public-api";
 
-export default function robots(): MetadataRoute.Robots {
+export default async function robots(): Promise<MetadataRoute.Robots> {
+  const settings = await getPublicSettings();
   return {
     rules: {
       userAgent: "*",
       allow: "/",
       disallow: ["/api/"],
     },
-    sitemap: "https://grosbyte.com/sitemap.xml",
+    sitemap:
+      (settings?.canonical_site_url ?? "https://grosbyte.com") + "/sitemap.xml",
   };
 }

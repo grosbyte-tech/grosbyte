@@ -1,3 +1,4 @@
+import { websitePageMetadata } from "@/lib/website/metadata";
 import { notFound } from "next/navigation";
 import { getService } from "@/lib/services";
 import { serviceMetadata } from "@/components/services/service-ui";
@@ -6,16 +7,17 @@ import { getServiceSchema } from "@/lib/seo/schema";
 import { DigitalMarketingContent } from "@/components/services/digital-marketing-content";
 import "./digital-marketing.css";
 
-export const dynamic = "force-static";
-
 export async function generateMetadata() {
   const service = getService("digital-marketing");
   if (!service) notFound();
 
-  return serviceMetadata(
-    "Digital Marketing and Brand Growth",
-    "Grow your brand, reach the right audience, and turn clicks into loyal customers.",
-    "/digital-marketing",
+  return websitePageMetadata(
+    "service-digital-marketing",
+    serviceMetadata(
+      "Digital Marketing and Brand Growth",
+      "Grow your brand, reach the right audience, and turn clicks into loyal customers.",
+      "/digital-marketing",
+    ),
   );
 }
 

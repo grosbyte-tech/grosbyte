@@ -1,3 +1,4 @@
+import { getPublicSettings } from "@/lib/website/public-api";
 import type { Metadata } from "next";
 import { Urbanist } from "next/font/google";
 import { arap007 } from "@/fonts";
@@ -19,7 +20,7 @@ const defaultTitle =
 const description =
   "Practical software, websites, web and mobile applications, automation, and digital marketing for your business. Discuss your project with Grosbyte Technologies in Nepal.";
 
-export const metadata: Metadata = {
+const fallbackMetadata: Metadata = {
   metadataBase: new URL("https://grosbyte.com"),
   title: {
     default: defaultTitle,
@@ -65,11 +66,44 @@ export const metadata: Metadata = {
   },
 };
 
-const jsonLd = [getOrganizationSchema(), getWebSiteSchema()];
+export async function generateMetadata(): Promise<Metadata> {
+  const site = await getPublicSettings();
+  if (!site) return fallbackMetadata;
+  return {
+    ...fallbackMetadata,
+    metadataBase: new URL(site.canonical_site_url),
+    title: { default: site.site_title, template: site.title_template || "%s" },
+    description: site.meta_description,
+    applicationName: site.website_name,
+    icons: {
+      icon: site.favicon_url,
+      shortcut: site.favicon_url,
+      apple: site.favicon_url,
+    },
+    robots: { index: site.robots_index, follow: site.robots_follow },
+    openGraph: {
+      type: "website",
+      url: site.canonical_site_url,
+      title: site.default_og_title || site.site_title,
+      description: site.default_og_description || site.meta_description,
+      locale: site.default_locale,
+      siteName: site.website_name,
+      images: [site.default_og_image_url],
+    },
+    twitter: {
+      card: site.twitter_card,
+      title: site.default_og_title || site.site_title,
+      description: site.default_og_description || site.meta_description,
+      images: [site.default_og_image_url],
+    },
+  };
+}
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
+  const site = await getPublicSettings();
+  const jsonLd = [getOrganizationSchema(site), getWebSiteSchema(site)];
   return (
     <html
       lang="en"
@@ -79,9 +113,9 @@ export default function RootLayout({
       {/* Extensions may inject body attributes such as cz-shortcut-listen before hydration. */}
       <body suppressHydrationWarning>
         <LanguageProvider>
-          <Navbar />
+          <Navbar site={site} />
           {children}
-          <Footer />
+          <Footer site={site} />
         </LanguageProvider>
         <JsonLd data={jsonLd} />
       </body>
