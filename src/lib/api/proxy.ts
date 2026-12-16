@@ -1,4 +1,4 @@
-import { apiEnv } from "@/lib/env";
+import { apiEnv, companyOsAdminUrl } from "@/lib/env";
 
 export function sessionCookie(header: string | null, name: string) {
   return (
@@ -60,8 +60,13 @@ export async function proxy(request: Request, path: string) {
   if (!allowedEndpoint(path, request.method))
     return apiFailure(404, "Endpoint not found");
   let config: ReturnType<typeof apiEnv>;
+  let companyOs: boolean;
   try {
     config = apiEnv();
+    companyOs = Boolean(companyOsAdminUrl());
+    if (companyOs && (path.startsWith("auth/") || path.startsWith("admin/"))) {
+      return apiFailure(404, "Website administration has moved to Company OS.");
+    }
   } catch {
     return apiFailure(503, "Backend API configuration is unavailable.");
   }
@@ -76,7 +81,7 @@ export async function proxy(request: Request, path: string) {
     request.headers.get("cookie"),
     config.cookieName,
   );
-  if (cookie) headers.set("Cookie", cookie);
+  if (cookie && !companyOs) headers.set("Cookie", cookie);
   if (request.method !== "GET") headers.set("X-CSRF-Protection", "1");
   const type = request.headers.get("content-type");
   if (type) headers.set("Content-Type", type);
@@ -127,6 +132,7 @@ export async function proxy(request: Request, path: string) {
     if (retry) outgoing.set("Retry-After", retry);
     for (const cookie of result.headers.getSetCookie()) {
       if (
+        !companyOs &&
         cookie.startsWith(`${config.cookieName}=`) &&
         /;\s*HttpOnly/i.test(cookie) &&
         !/;\s*Domain=/i.test(cookie)

@@ -11,6 +11,7 @@ export function loadApi({
   status = 201,
   throws = false,
   production = false,
+  companyOs = false,
   responseBody,
   cookies = [],
 } = {}) {
@@ -46,7 +47,12 @@ export function loadApi({
         process: {
           env: configured
             ? {
-                API_BASE_URL: "http://backend:8080/api/v1",
+                API_BASE_URL: companyOs
+                  ? "https://company-os-api.example.com/api/v1"
+                  : "http://backend:8080/api/v1",
+                COMPANY_OS_ADMIN_URL: companyOs
+                  ? "https://company-os.example.com/website"
+                  : undefined,
                 FRONTEND_URL: "https://grosbyte.com",
                 NODE_ENV: production ? "production" : "test",
               }
@@ -300,4 +306,29 @@ test("Only blog create/PATCH accepts 512 KiB; other admin JSON remains 64 KiB", 
     assert.equal(result.status, expected, endpoint + " " + bytes);
   }
   assert.equal(calls.length, 2);
+});
+
+test("Company OS cutover forwards enquiries once and blocks legacy administration", async () => {
+  const { POST, proxy, calls } = loadApi({ companyOs: true });
+  const received = await POST(
+    request(valid(), { Cookie: "grosbyte_admin=old-cookie" }),
+  );
+  assert.equal(received.status, 201);
+  assert.equal(calls.length, 1);
+  assert.equal(
+    calls[0].url,
+    "https://company-os-api.example.com/api/v1/contact",
+  );
+  assert.equal(calls[0].options.headers.get("Cookie"), null);
+  for (const path of ["auth/login", "admin/settings", "admin/blogs"]) {
+    const response = await proxy(
+      new Request("https://grosbyte.com/api/backend/" + path, {
+        method: path === "auth/login" ? "POST" : "GET",
+        headers: { Cookie: "grosbyte_admin=old-cookie" },
+      }),
+      path,
+    );
+    assert.equal(response.status, 404);
+  }
+  assert.equal(calls.length, 1);
 });
