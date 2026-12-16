@@ -53,3 +53,27 @@ export function apiEnv() {
 export function hasApiConfiguration() {
   return Boolean(process.env.API_BASE_URL);
 }
+
+// Set at the same time as API_BASE_URL is switched to Company OS.
+export function companyOsAdminUrl(): URL | undefined {
+  const value = process.env.COMPANY_OS_ADMIN_URL?.trim();
+  if (!value) return undefined;
+  const url = new URL(value);
+  const localHttp =
+    url.protocol === "http:" &&
+    ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  if (
+    (url.protocol !== "https:" && !localHttp) ||
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash ||
+    url.pathname.replace(/\/$/, "") !== "/website"
+  ) {
+    throw new Error(
+      "COMPANY_OS_ADMIN_URL must be the Company OS website dashboard URL ending in /website.",
+    );
+  }
+  url.pathname = "/website";
+  return url;
+}

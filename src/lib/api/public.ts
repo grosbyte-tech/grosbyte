@@ -1,7 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import type { Metadata } from "next";
-import { apiEnv, hasApiConfiguration } from "@/lib/env";
+import { apiEnv, companyOsAdminUrl, hasApiConfiguration } from "@/lib/env";
 import type { PublicSettings, ResolvedSeo } from "./types";
 export function publishedPath(path: string) {
   const aliases: Record<string, string> = {
@@ -17,7 +17,9 @@ async function publicGet<T>(path: string): Promise<T | null> {
   try {
     const { base } = apiEnv();
     const result = await fetch(`${base}${path}`, {
-      next: { revalidate: 300 },
+      ...(companyOsAdminUrl()
+        ? { cache: "no-store" }
+        : { next: { revalidate: 300 } }),
       signal: AbortSignal.timeout(5000),
     });
     if (!result.ok) throw new Error(`HTTP ${result.status}`);

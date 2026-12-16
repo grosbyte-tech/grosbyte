@@ -69,7 +69,8 @@ src/
 ## Environment Variables
 
 See [.env.example](.env.example) for required configuration:
-- `API_BASE_URL`: Server-only Go API base URL, including `/api/v1`
+- `API_BASE_URL`: Server-only Website API base URL, including `/api/v1`
+- `COMPANY_OS_ADMIN_URL`: Company OS website dashboard URL ending in `/website`. Set this when switching the API to Company OS. See [Website cutover](WEBSITE_CUTOVER.md).
 - `FRONTEND_URL`: Exact browser origin, matching the backend CORS configuration
 - `NEXT_PUBLIC_SITE_URL`: Canonical site origin (default: `https://grosbyte.com`)
 - `NEXT_PUBLIC_CDN_URL`: Optional asset CDN base URL
@@ -86,4 +87,4 @@ docker build -t grosbyte .
 docker run -p 3000:3000 -e API_BASE_URL=http://backend:8080/api/v1 -e FRONTEND_URL=https://grosbyte.com grosbyte
 ```
 
-Contact submissions are forwarded once to `POST /api/v1/contact`. Only Go persists enquiries and sends notifications. Configure `RESEND_API_KEY`, `RESEND_FROM_EMAIL` and `ADMIN_NOTIFICATION_EMAIL` exclusively in the backend environment; remove legacy email credentials from frontend deployment settings. The frontend requires no email provider credentials. Notification failures still return a successful saved submission, so the frontend must not send a fallback email.
+Contact submissions are forwarded once to `POST /api/v1/contact`. The active website API persists enquiries and sends notifications. Configure `RESEND_API_KEY`, `RESEND_FROM_EMAIL` and `ADMIN_NOTIFICATION_EMAIL` exclusively in the backend environment; remove legacy email credentials from frontend deployment settings. The frontend requires no email provider credentials. Notification failures still return a successful saved submission, so the frontend must not send a fallback email.

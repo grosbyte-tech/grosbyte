@@ -12,6 +12,7 @@ import {
 } from "@/lib/api/blogs";
 import type { Page } from "@/lib/api/types";
 import type { BlogPost, BlogSummary } from "./types";
+import { samplePosts } from "./sample-posts";
 async function get<T>(path: string): Promise<T | null> {
   if (!hasApiConfiguration()) return null;
   const response = await fetch(`${apiEnv().base}${path}`, {
@@ -26,6 +27,7 @@ async function get<T>(path: string): Promise<T | null> {
   return body.data;
 }
 export function summary(post: PublicBlog): BlogSummary {
+  const bundled = samplePosts.find((article) => article.slug === post.slug);
   return {
     slug: post.slug,
     title: post.title,
@@ -34,8 +36,10 @@ export function summary(post: PublicBlog): BlogSummary {
     categorySlug: post.category_slug,
     publishedAt: post.published_at,
     updatedAt: post.updated_at,
-    coverImage: post.cover_image_url,
-    coverImageAlt: post.cover_image_alt,
+    coverImage: post.cover_image_url || bundled?.coverImage || "",
+    coverImageAlt: post.cover_image_url
+      ? post.cover_image_alt
+      : bundled?.coverImageAlt || "",
     serviceSlug: "",
     featured: false,
     content_format: post.content_format ?? "markdown",

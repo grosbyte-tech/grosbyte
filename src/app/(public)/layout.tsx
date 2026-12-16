@@ -57,7 +57,7 @@ const fallbackMetadata: Metadata = {
   },
 };
 
-export const revalidate = 300;
+export const dynamic = "force-dynamic";
 export function generateMetadata() {
   return globalMetadata(fallbackMetadata);
 }
