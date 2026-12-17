@@ -68,7 +68,30 @@ try {
     "Company OS database is not ready",
   );
 
-  console.log("Production routing and Company OS database checks passed.");
+  const settings = await check(
+    base + "/settings/public",
+    200,
+    "Company OS public settings",
+  );
+  const { data: websiteSettings } = await settings.json();
+  assert.equal(
+    typeof websiteSettings?.website_name,
+    "string",
+    "Missing Company OS public settings",
+  );
+  const seo = await check(
+    base + "/seo/pages/home",
+    200,
+    "Company OS homepage SEO",
+  );
+  const { data: homeSeo } = await seo.json();
+  assert.equal(
+    typeof homeSeo?.title,
+    "string",
+    "Missing Company OS homepage SEO",
+  );
+
+  console.log("Production routing, readiness, and public metadata checks passed.");
 } catch (error) {
   console.error(
     error instanceof Error ? error.message : "Cutover verification failed.",
