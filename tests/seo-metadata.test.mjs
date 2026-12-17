@@ -1,35 +1,70 @@
 import { blogServer } from "./helpers/blog-server.mjs";
-import fs from "node:fs";
-import path from "node:path";
 import assert from "node:assert/strict";
 
-const APP_DIR = path.resolve(".next/server/app");
+const samplePages = [
+  { route: "/", expectedCanonical: "https://grosbyte.com" },
+  { route: "/about", expectedCanonical: "https://grosbyte.com/about" },
+  { route: "/contact", expectedCanonical: "https://grosbyte.com/contact" },
+  {
+    route: "/custom-software-development",
+    expectedCanonical: "https://grosbyte.com/custom-software-development",
+  },
+  {
+    route: "/web-mobile-applications",
+    expectedCanonical: "https://grosbyte.com/web-mobile-applications",
+  },
+  {
+    route: "/digital-marketing",
+    expectedCanonical: "https://grosbyte.com/digital-marketing",
+  },
+  { route: "/blogs", expectedCanonical: "https://grosbyte.com/blogs" },
+  {
+    route: "/blogs/backend-article",
+    expectedCanonical: "https://grosbyte.com/blogs/backend-article",
+  },
+  {
+    route: "/services/website-ecommerce-development",
+    expectedCanonical:
+      "https://grosbyte.com/services/website-ecommerce-development",
+  },
+];
+
 const server = await blogServer();
-const runtime = {};
+const pages = new Map();
 try {
-  for (const [file, route] of [
-    ["index.html", "/"],
-    ["blogs.html", "/blogs"],
-    ["blogs/backend-article.html", "/blogs/backend-article"],
-    ["sitemap.xml.body", "/sitemap.xml"],
+  for (const route of [
+    ...samplePages.map(({ route }) => route),
+    "/robots.txt",
+    "/sitemap.xml",
   ]) {
-    const response = await fetch(server.origin + route);
-    assert.equal(response.status, 200);
-    runtime[file] = await response.text();
+    const response = await fetch(server.origin + route, {
+      signal: AbortSignal.timeout(15_000),
+    });
+    assert.equal(response.status, 200, route);
+    pages.set(route, await response.text());
   }
-  const missing = await fetch(server.origin + "/blogs/draft-article");
+  const missing = await fetch(server.origin + "/blogs/draft-article", {
+    signal: AbortSignal.timeout(15_000),
+  });
   const missingHtml = await missing.text();
   assert.ok(
     missing.status === 404 ||
       /name="robots" content="noindex"/.test(missingHtml),
-    "Unpublished article must render the noindex not-found response (streaming may use HTTP 200)",
+    "Unpublished article must render the noindex not-found response",
   );
   assert.ok(!missingHtml.includes('class="blog-article"'));
+  const notFound = await fetch(server.origin + "/missing-page-for-seo-test", {
+    signal: AbortSignal.timeout(15_000),
+  });
+  assert.equal(notFound.status, 404);
+  pages.set("/404", await notFound.text());
 } finally {
   await server.close();
 }
-function readPage(file) {
-  return runtime[file] ?? fs.readFileSync(path.join(APP_DIR, file), "utf8");
+function readPage(route) {
+  const html = pages.get(route);
+  assert.ok(html, `Missing response for ${route}`);
+  return html;
 }
 
 console.log("==========================================");
@@ -53,13 +88,7 @@ function test(name, fn) {
 
 // 1. ROBOTS.TXT VERIFICATION
 test("robots.txt existence and directives", () => {
-  const robotsPath = path.join(APP_DIR, "robots.txt.body");
-  assert.ok(
-    fs.existsSync(robotsPath),
-    "robots.txt.body must exist in build output",
-  );
-
-  const content = fs.readFileSync(robotsPath, "utf-8");
+  const content = readPage("/robots.txt");
   assert.match(content, /User-Agent:\s*\*/i, "Must contain User-Agent: *");
   assert.match(content, /Allow:\s*\//i, "Must allow root /");
   assert.match(content, /Disallow:\s*\/api\//i, "Must disallow /api/");
@@ -72,7 +101,7 @@ test("robots.txt existence and directives", () => {
 
 // 2. SITEMAP.XML VERIFICATION
 test("sitemap.xml completeness, canonical URLs and zero duplicates", () => {
-  const content = readPage("sitemap.xml.body");
+  const content = readPage("/sitemap.xml");
   assert.ok(content.startsWith("<?xml"), "Must be XML document");
   assert.ok(
     content.includes('xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"'),
@@ -120,63 +149,29 @@ test("sitemap.xml completeness, canonical URLs and zero duplicates", () => {
 });
 
 // 3. METADATA TESTS ACROSS SAMPLE PAGES
-const samplePages = [
-  { file: "index.html", expectedCanonical: "https://grosbyte.com" },
-  { file: "about.html", expectedCanonical: "https://grosbyte.com/about" },
-  { file: "contact.html", expectedCanonical: "https://grosbyte.com/contact" },
-  {
-    file: "custom-software-development.html",
-    expectedCanonical: "https://grosbyte.com/custom-software-development",
-  },
-  {
-    file: "web-mobile-applications.html",
-    expectedCanonical: "https://grosbyte.com/web-mobile-applications",
-  },
-  {
-    file: "digital-marketing.html",
-    expectedCanonical: "https://grosbyte.com/digital-marketing",
-  },
-  { file: "blogs.html", expectedCanonical: "https://grosbyte.com/blogs" },
-  {
-    file: "blogs/backend-article.html",
-    expectedCanonical: "https://grosbyte.com/blogs/backend-article",
-  },
-  {
-    file: "services/website-ecommerce-development.html",
-    expectedCanonical:
-      "https://grosbyte.com/services/website-ecommerce-development",
-  },
-];
-
 test("Metadata correctness, unique titles, and canonical normalization", () => {
   const seenCanonicals = new Set();
 
-  for (const { file, expectedCanonical } of samplePages) {
-    const filePath = path.join(APP_DIR, file);
-    assert.ok(
-      runtime[file] || fs.existsSync(filePath),
-      `HTML file must exist: ${file}`,
-    );
-
-    const html = readPage(file);
+  for (const { route, expectedCanonical } of samplePages) {
+    const html = readPage(route);
 
     // Title test
     const titleMatch = html.match(/<title>(.*?)<\/title>/);
-    assert.ok(titleMatch, `Page must have <title>: ${file}`);
+    assert.ok(titleMatch, `Page must have <title>: ${route}`);
     const title = titleMatch[1];
     assert.ok(title.length > 5, `Title must be descriptive: ${title}`);
     assert.ok(
       !title.includes("Grosbyte | Grosbyte Technologies"),
-      `Duplicate brand suffix detected in ${file}: ${title}`,
+      `Duplicate brand suffix detected in ${route}: ${title}`,
     );
     assert.ok(
       !title.includes("Grosbyte Technologies | Grosbyte Technologies"),
-      `Duplicate template suffix detected in ${file}: ${title}`,
+      `Duplicate template suffix detected in ${route}: ${title}`,
     );
 
     // Meta description test
     const descMatch = html.match(/<meta name="description" content="(.*?)"\/>/);
-    assert.ok(descMatch, `Page must have meta description: ${file}`);
+    assert.ok(descMatch, `Page must have meta description: ${route}`);
     assert.ok(
       descMatch[1].length > 15,
       `Description must be substantive: ${descMatch[1]}`,
@@ -184,22 +179,22 @@ test("Metadata correctness, unique titles, and canonical normalization", () => {
 
     // Canonical link test
     const canonicalMatch = html.match(/<link rel="canonical" href="(.*?)"\/>/);
-    assert.ok(canonicalMatch, `Page must have canonical link: ${file}`);
+    assert.ok(canonicalMatch, `Page must have canonical link: ${route}`);
     assert.equal(
       canonicalMatch[1],
       expectedCanonical,
-      `Canonical mismatch for ${file}`,
+      `Canonical mismatch for ${route}`,
     );
     seenCanonicals.add(canonicalMatch[1]);
 
     // OpenGraph & Twitter image test
     assert.ok(
       html.includes('property="og:image"'),
-      `Page must have og:image: ${file}`,
+      `Page must have og:image: ${route}`,
     );
     assert.ok(
       html.includes('name="twitter:card" content="summary_large_image"'),
-      `Page must have twitter summary_large_image: ${file}`,
+      `Page must have twitter summary_large_image: ${route}`,
     );
   }
 
@@ -214,7 +209,7 @@ test("Metadata correctness, unique titles, and canonical normalization", () => {
 // 4. STRUCTURED DATA (JSON-LD) TESTS
 test("Structured data validity and Schema.org entity presence", () => {
   // Test root layout schemas in index.html
-  const indexHtml = readPage("index.html");
+  const indexHtml = readPage("/");
   const jsonLdMatches = [
     ...indexHtml.matchAll(
       /<script type="application\/ld\+json">(.*?)<\/script>/g,
@@ -238,7 +233,7 @@ test("Structured data validity and Schema.org entity presence", () => {
   assert.ok(hasWebSite, "WebSite schema must be present");
 
   // Test BlogPosting schema in blog post
-  const blogHtml = readPage("blogs/backend-article.html");
+  const blogHtml = readPage("/blogs/backend-article");
   const blogJsonLd = [
     ...blogHtml.matchAll(
       /<script type="application\/ld\+json">(.*?)<\/script>/g,
@@ -274,10 +269,7 @@ test("Structured data validity and Schema.org entity presence", () => {
   );
 
   // Test Service schema on service page
-  const serviceHtml = fs.readFileSync(
-    path.join(APP_DIR, "custom-software-development.html"),
-    "utf-8",
-  );
+  const serviceHtml = readPage("/custom-software-development");
   const serviceJsonLd = [
     ...serviceHtml.matchAll(
       /<script type="application\/ld\+json">(.*?)<\/script>/g,
@@ -301,10 +293,7 @@ test("Structured data validity and Schema.org entity presence", () => {
 
 // 5. NOT-FOUND (404) VERIFICATION
 test("Custom 404 page contains noindex directive and branded recovery UI", () => {
-  const notFoundPath = path.join(APP_DIR, "_not-found.html");
-  assert.ok(fs.existsSync(notFoundPath), "_not-found.html must exist");
-
-  const html = fs.readFileSync(notFoundPath, "utf-8");
+  const html = readPage("/404");
   assert.ok(
     html.includes('<meta name="robots" content="noindex"/>'),
     "404 page must have noindex robots meta",

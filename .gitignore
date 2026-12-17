@@ -46,4 +46,3 @@ next-env.d.ts
 tests/visual/baseline/
 tests/visual/current/
 tests/visual/diffs/
-.env.example

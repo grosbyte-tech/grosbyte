@@ -1,7 +1,10 @@
 import http from "node:http";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-export async function blogServer({ rich = false } = {}) {
+export async function blogServer({
+  rich = false,
+  companyOsAdminUrl = "",
+} = {}) {
   const requests = [];
   const item = {
     title: "Backend article",
@@ -139,6 +142,10 @@ export async function blogServer({ rich = false } = {}) {
       query: Object.fromEntries(url.searchParams),
       method: req.method,
     });
+    if (url.pathname === "/api/v1/blogs/unavailable-article") {
+      res.writeHead(503).end();
+      return;
+    }
     let data;
     if (url.pathname === "/api/v1/auth/me" && req.headers.cookie)
       data = {
@@ -215,6 +222,7 @@ export async function blogServer({ rich = false } = {}) {
         ...process.env,
         API_BASE_URL: `http://127.0.0.1:${backend.address().port}/api/v1`,
         FRONTEND_URL: "https://grosbyte.com",
+        COMPANY_OS_ADMIN_URL: companyOsAdminUrl,
       },
       stdio: ["ignore", "pipe", "pipe"],
     },
@@ -234,8 +242,10 @@ export async function blogServer({ rich = false } = {}) {
       throw new Error(output);
     }
     try {
-      await fetch(`${origin}/api/health`);
-      return { origin, requests, detail, close };
+      const ready = await fetch(`${origin}/api/health`, {
+        signal: AbortSignal.timeout(1000),
+      });
+      if (ready.ok) return { origin, requests, detail, close };
     } catch {
       await new Promise((r) => setTimeout(r, 100));
     }
