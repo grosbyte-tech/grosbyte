@@ -19,3 +19,13 @@ Allow the browser origin in the Company OS API’s `CORS_ORIGIN`. The browser or
 5. Verify the same flows on the live hostname and monitor submissions. The Go deployment and data remain available during the rollback window. Any enquiries collected after the switch must be reconciled if rolling back.
 
 To roll back, restore the prior Vercel deployment and API/origin values, and clear the Company OS admin setting. Email delivery belongs only to the backend accepting enquiries.
+
+## Verify the live switch
+
+After deployment, run the read-only cutover check with the production website origin, NestJS API base, and Company OS Website dashboard URL:
+
+```sh
+node scripts/verify-company-os-cutover.mjs https://www.grosbyte.com "$COMPANY_OS_API_BASE" "$COMPANY_OS_DASHBOARD_URL"
+```
+
+The check expects a direct admin redirect, checks that the legacy auth endpoint is disabled, and checks database readiness, public settings, SEO, published blogs, and the sitemap. Verify enquiry delivery in staging using the procedure above.
