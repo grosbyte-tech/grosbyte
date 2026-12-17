@@ -57,3 +57,10 @@ test("Company OS mode serves published articles", async (t) => {
     ),
   );
 });
+
+test("Company OS mode sends a non-indexable HTTP 404 for unpublished articles", async (t) => {
+  const { origin } = await companyOsServer(t);
+  const draft = await fetch(origin + "/blogs/draft-article");
+  assert.equal(draft.status, 404);
+  assert.equal(draft.headers.get("x-robots-tag"), "noindex");
+});
