@@ -1,7 +1,7 @@
 import http from "node:http";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-export async function blogServer({ rich = false } = {}) {
+export async function blogServer({ rich = false, companyOsAdminUrl = "" } = {}) {
   const requests = [];
   const item = {
     title: "Backend article",
@@ -215,6 +215,7 @@ export async function blogServer({ rich = false } = {}) {
         ...process.env,
         API_BASE_URL: `http://127.0.0.1:${backend.address().port}/api/v1`,
         FRONTEND_URL: "https://grosbyte.com",
+        COMPANY_OS_ADMIN_URL: companyOsAdminUrl,
       },
       stdio: ["ignore", "pipe", "pipe"],
     },
