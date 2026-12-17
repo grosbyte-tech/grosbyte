@@ -1,7 +1,10 @@
 import http from "node:http";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-export async function blogServer({ rich = false, companyOsAdminUrl = "" } = {}) {
+export async function blogServer({
+  rich = false,
+  companyOsAdminUrl = "",
+} = {}) {
   const requests = [];
   const item = {
     title: "Backend article",
@@ -235,8 +238,10 @@ export async function blogServer({ rich = false, companyOsAdminUrl = "" } = {}) 
       throw new Error(output);
     }
     try {
-      await fetch(`${origin}/api/health`);
-      return { origin, requests, detail, close };
+      const ready = await fetch(`${origin}/api/health`, {
+        signal: AbortSignal.timeout(1000),
+      });
+      if (ready.ok) return { origin, requests, detail, close };
     } catch {
       await new Promise((r) => setTimeout(r, 100));
     }
