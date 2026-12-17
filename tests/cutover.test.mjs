@@ -35,3 +35,12 @@ test("Legacy admin submissions are rejected before redirecting", async (t) => {
   assert.equal(response.headers.get("location"), null);
   assert.equal(requests.length, 0);
 });
+
+test("Company OS mode does not forward old admin authentication", async (t) => {
+  const { origin, requests } = await companyOsServer(t);
+  const response = await fetch(origin + "/api/backend/auth/me", {
+    headers: { cookie: "__Host-grosbyte_admin=fixture" },
+  });
+  assert.equal(response.status, 404);
+  assert.ok(!requests.some(({ path }) => path.startsWith("/api/v1/auth")));
+});
