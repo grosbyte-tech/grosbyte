@@ -64,3 +64,11 @@ test("Company OS mode sends a non-indexable HTTP 404 for unpublished articles", 
   assert.equal(draft.status, 404);
   assert.equal(draft.headers.get("x-robots-tag"), "noindex");
 });
+
+test("Company OS downtime returns a retryable HTTP 503", async (t) => {
+  const { origin } = await companyOsServer(t);
+  const response = await fetch(origin + "/blogs/unavailable-article");
+  assert.equal(response.status, 503);
+  assert.equal(response.headers.get("retry-after"), "30");
+  assert.equal(response.headers.get("cache-control"), "no-store");
+});

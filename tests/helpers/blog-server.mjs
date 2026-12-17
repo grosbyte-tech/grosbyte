@@ -142,6 +142,10 @@ export async function blogServer({
       query: Object.fromEntries(url.searchParams),
       method: req.method,
     });
+    if (url.pathname === "/api/v1/blogs/unavailable-article") {
+      res.writeHead(503).end();
+      return;
+    }
     let data;
     if (url.pathname === "/api/v1/auth/me" && req.headers.cookie)
       data = {
