@@ -42,3 +42,6 @@ jobs:
 
       - name: API, SEO, and browser tests
         run: npm test
+
+      - name: Company OS cutover tests
+        run: node --test tests/cutover.test.mjs
