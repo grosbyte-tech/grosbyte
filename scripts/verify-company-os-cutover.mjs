@@ -37,12 +37,13 @@ async function check(url, status, label) {
 
 try {
   const website = deploymentUrl(websiteOrigin, "", "website").origin;
-  deploymentUrl(apiBase, "/api/v1", "Company OS API");
+  const api = deploymentUrl(apiBase, "/api/v1", "Company OS API");
   const dashboard = deploymentUrl(
     dashboardUrl,
     "/website",
     "Company OS dashboard",
   );
+  const base = api.href.replace(/\/$/, "");
   const target = dashboard.href.replace(/\/$/, "");
 
   const admin = await check(
@@ -55,10 +56,19 @@ try {
     target,
     "Production admin redirects to the wrong dashboard",
   );
-
   await check(website + "/api/backend/auth/me", 404, "Legacy auth proxy");
+  const ready = await check(
+    base + "/health/ready",
+    200,
+    "Company OS database readiness",
+  );
+  assert.equal(
+    (await ready.json()).status,
+    "ok",
+    "Company OS database is not ready",
+  );
 
-  console.log("Production admin redirect and legacy auth checks passed.");
+  console.log("Production routing and Company OS database checks passed.");
 } catch (error) {
   console.error(
     error instanceof Error ? error.message : "Cutover verification failed.",
