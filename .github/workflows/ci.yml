@@ -34,11 +34,11 @@ jobs:
       - name: Typecheck
         run: npx tsc --noEmit
 
-      - name: Contact API tests
-        run: npm run test:contact
-
       - name: Production build
         run: npm run build
 
-      - name: SEO metadata tests
-        run: npm run test:seo
+      - name: Install Chromium for browser tests
+        run: npx playwright install --with-deps chromium
+
+      - name: API, SEO, and browser tests
+        run: npm test
