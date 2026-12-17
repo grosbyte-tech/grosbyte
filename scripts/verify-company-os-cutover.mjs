@@ -98,6 +98,17 @@ try {
   );
   const { data: blogs } = await list.json();
   assert.ok(Array.isArray(blogs?.items), "Invalid Company OS blog response");
+  const sitemap = await check(
+    website + "/sitemap.xml",
+    200,
+    "Production sitemap",
+  );
+  assert.match(
+    sitemap.headers.get("content-type") ?? "",
+    /xml/i,
+    "Production sitemap was not XML",
+  );
+  await sitemap.body?.cancel();
   if (blogs.items.length > 0) {
     const slug = blogs.items[0].slug;
     assert.match(
@@ -118,7 +129,9 @@ try {
     );
   }
 
-  console.log("Production routing, readiness, metadata, and article checks passed.");
+  console.log(
+    "Company OS production redirect, public API, and website routes passed.",
+  );
 } catch (error) {
   console.error(
     error instanceof Error ? error.message : "Cutover verification failed.",
