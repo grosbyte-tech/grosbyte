@@ -56,7 +56,9 @@ try {
     "Production admin redirects to the wrong dashboard",
   );
 
-  console.log("Production admin redirect passed.");
+  await check(website + "/api/backend/auth/me", 404, "Legacy auth proxy");
+
+  console.log("Production admin redirect and legacy auth checks passed.");
 } catch (error) {
   console.error(
     error instanceof Error ? error.message : "Cutover verification failed.",
