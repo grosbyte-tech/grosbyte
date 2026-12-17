@@ -24,3 +24,14 @@ test("Old admin pages redirect to the Company OS dashboard", async (t) => {
     assert.equal(response.headers.get("location"), admin + section);
   }
 });
+
+test("Legacy admin submissions are rejected before redirecting", async (t) => {
+  const { origin, requests } = await companyOsServer(t);
+  const response = await fetch(origin + "/admin/login", {
+    method: "POST",
+    redirect: "manual",
+  });
+  assert.equal(response.status, 405);
+  assert.equal(response.headers.get("location"), null);
+  assert.equal(requests.length, 0);
+});
