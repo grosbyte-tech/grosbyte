@@ -44,3 +44,16 @@ test("Company OS mode does not forward old admin authentication", async (t) => {
   assert.equal(response.status, 404);
   assert.ok(!requests.some(({ path }) => path.startsWith("/api/v1/auth")));
 });
+
+test("Company OS mode serves published articles", async (t) => {
+  const { origin, requests } = await companyOsServer(t);
+  const published = await fetch(origin + "/blogs/backend-article");
+  assert.equal(published.status, 200);
+  assert.match(await published.text(), /Safe heading/);
+  assert.ok(
+    requests.some(
+      ({ path, method }) =>
+        path === "/api/v1/blogs/backend-article" && method === "HEAD",
+    ),
+  );
+});
