@@ -91,7 +91,34 @@ try {
     "Missing Company OS homepage SEO",
   );
 
-  console.log("Production routing, readiness, and public metadata checks passed.");
+  const list = await check(
+    base + "/blogs?page=1&page_size=1",
+    200,
+    "Company OS published blogs",
+  );
+  const { data: blogs } = await list.json();
+  assert.ok(Array.isArray(blogs?.items), "Invalid Company OS blog response");
+  if (blogs.items.length > 0) {
+    const slug = blogs.items[0].slug;
+    assert.match(
+      slug,
+      /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
+      "Invalid published blog slug",
+    );
+    const article = await check(
+      website + "/blogs/" + slug,
+      200,
+      "Published Company OS article",
+    );
+    const html = await article.text();
+    assert.match(
+      html,
+      /BlogPosting/,
+      "Published article is missing structured data",
+    );
+  }
+
+  console.log("Production routing, readiness, metadata, and article checks passed.");
 } catch (error) {
   console.error(
     error instanceof Error ? error.message : "Cutover verification failed.",
